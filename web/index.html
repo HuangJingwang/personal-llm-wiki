@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal OKF / LLM Wiki Workbench</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">OKF</span>
+      <div>
+        <h1 class="brand-title" id="wikiTitle">Personal OKF / LLM Wiki</h1>
+        <p class="brand-sub">编译型个人知识复利与复盘工作台 · 离线优先 · 强脱敏</p>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-view="graph">知识图谱</button>
+      <button class="nav-tab" data-view="wiki">Wiki 阅读与检索</button>
+      <button class="nav-tab" data-view="studio">复盘与博客工坊</button>
+      <button class="nav-tab" data-view="audit">留痕与健康审计</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <span class="health-pill" id="healthPill" title="Wiki Lint 健康分">健康 --</span>
+      <button class="btn btn-primary" id="distillBtn" title="重新采集、脱敏、编译并生成复盘与选题">一键蒸馏</button>
+      <button class="btn btn-ghost" id="themeToggle" title="切换亮/暗主题">暗色</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- VIEW 1: Knowledge Graph -->
+    <section class="view active" id="view-graph">
+      <div class="graph-toolbar">
+        <div class="filter-group" id="graphTypeFilters">
+          <button class="chip active" data-type="all">全部节点</button>
+          <button class="chip" data-type="concept"><span class="dot dot-concept"></span>概念 Concept</button>
+          <button class="chip" data-type="pattern"><span class="dot dot-pattern"></span>模式 Pattern</button>
+          <button class="chip" data-type="decision"><span class="dot dot-decision"></span>决策 ADR</button>
+        </div>
+        <div class="graph-meta" id="graphStatsMeta">加载图谱中...</div>
+      </div>
+
+      <div class="graph-stage">
+        <div class="graph-canvas-wrap">
+          <svg id="graphSvg" viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="graph-legend" id="communityLegend"></div>
+        </div>
+        <aside class="graph-inspector" id="graphInspector">
+          <div class="empty-state">
+            <h3>点击任意知识节点</h3>
+            <p>高亮其一跳双向关联网络，查看 OKF 信任信号与来源溯源，或直接进入 Wiki 深度阅读。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: Wiki Reader & FTS5 Search -->
+    <section class="view" id="view-wiki">
+      <div class="wiki-layout">
+        <aside class="wiki-sidebar">
+          <div class="search-box">
+            <input
+              type="search"
+              id="ftsInput"
+              placeholder="FTS5 毫秒检索（支持中英文，按 / 聚焦）"
+              autocomplete="off"
+            />
+            <span class="search-latency" id="searchLatency"></span>
+          </div>
+
+          <div id="searchResultsPanel" class="search-results hidden"></div>
+
+          <div class="type-pills" id="wikiTypePills">
+            <button class="mini-pill active" data-type="">全部</button>
+            <button class="mini-pill" data-type="concept">概念</button>
+            <button class="mini-pill" data-type="pattern">模式</button>
+            <button class="mini-pill" data-type="decision">决策</button>
+            <button class="mini-pill" data-type="review">复盘</button>
+            <button class="mini-pill" data-type="draft">草稿</button>
+            <button class="mini-pill" data-type="checklist">清单</button>
+          </div>
+
+          <div class="page-list" id="wikiPageList"></div>
+        </aside>
+
+        <article class="wiki-reader" id="wikiReader">
+          <div class="empty-state">
+            <h2>选择左侧任意知识卡片</h2>
+            <p>所有页面均为 OKF 0.2 标准 Markdown，支持 <code>[[wikilink]]</code> 点击跳转与来源溯源。</p>
+          </div>
+        </article>
+
+        <aside class="wiki-meta-pane" id="wikiMetaPane">
+          <div class="meta-card">
+            <h4>OKF 0.2 信任信号</h4>
+            <div id="okfTrustSignals" class="meta-empty">尚未选择页面</div>
+          </div>
+          <div class="meta-card">
+            <h4>反向链接 (Backlinks)</h4>
+            <div id="backlinksBox" class="meta-empty">暂无引用</div>
+          </div>
+          <div class="meta-card">
+            <h4>来源溯源 (Provenance)</h4>
+            <div id="provenanceBox" class="meta-empty">暂无来源</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 3: Review & Blog Studio -->
+    <section class="view" id="view-studio">
+      <div class="studio-header">
+        <div class="filter-group" id="studioSubtabs">
+          <button class="chip active" data-studio="review">周度复盘与感悟</button>
+          <button class="chip" data-studio="blog">博客选题池与写作大纲</button>
+          <button class="chip" data-studio="pitfalls">PR 前避坑自查清单</button>
+        </div>
+        <div class="studio-actions">
+          <button class="btn btn-secondary" id="regenStudioBtn">重新生成当前工坊</button>
+          <button class="btn btn-primary" id="copyStudioBtn">一键复制 Markdown</button>
+        </div>
+      </div>
+
+      <div class="studio-body" id="studioContent"></div>
+    </section>
+
+    <!-- VIEW 4: Audit & Lint Health -->
+    <section class="view" id="view-audit">
+      <div class="kpi-grid" id="auditKpis"></div>
+
+      <div class="audit-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h3>脱敏清洗拦截分布 (Sanitizer)</h3>
+            <span class="badge badge-ok" id="leakZeroBadge">泄露复核：0</span>
+          </div>
+          <div id="redactionChart" class="bar-chart"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Wiki Lint 健康巡检</h3>
+            <span class="badge" id="lintScoreBadge">-- / 100</span>
+          </div>
+          <div id="lintIssuesList" class="issues-list"></div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>采集与蒸馏留痕日志</h3>
+          <span class="muted" id="runCountLabel"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Run #</th>
+                <th>动作</th>
+                <th>模式</th>
+                <th>新增 / 更新 / 跳过</th>
+                <th>脱敏拦截</th>
+                <th>完成时间 (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="auditRunsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

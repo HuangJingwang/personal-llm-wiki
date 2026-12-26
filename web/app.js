@@ -248,9 +248,9 @@
     });
 
     const byId = Object.fromEntries(positioned.map((n) => [n.id, n]));
-    // Deterministic 110-iteration force simulation
-    for (let iter = 0; iter < 110; iter++) {
-      // Repulsion
+    // Deterministic 140-iteration force simulation with collision separation
+    for (let iter = 0; iter < 140; iter++) {
+      // Repulsion + minimum collision padding
       for (let i = 0; i < positioned.length; i++) {
         for (let j = i + 1; j < positioned.length; j++) {
           const a = positioned[i];
@@ -259,7 +259,10 @@
           const dy = b.y - a.y || 0.5;
           const dist2 = dx * dx + dy * dy + 25;
           const dist = Math.sqrt(dist2);
-          const force = 3200 / dist2;
+          let force = 6200 / dist2;
+          if (dist < 76) {
+            force += (76 - dist) * 0.45;
+          }
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
           a.vx -= fx;
@@ -276,8 +279,8 @@
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const targetLen = 115;
-        const force = (dist - targetLen) * 0.025 * Math.min(e.weight || 1, 3);
+        const targetLen = 148;
+        const force = (dist - targetLen) * 0.02 * Math.min(e.weight || 1, 3);
         const fx = (dx / dist) * force;
         const fy = (dy / dist) * force;
         a.vx += fx;
@@ -288,12 +291,59 @@
       // Community gravity
       for (const n of positioned) {
         const c = centers[n.domain] || { x: width / 2, y: height / 2 };
-        n.vx += (c.x - n.x) * 0.035;
-        n.vy += (c.y - n.y) * 0.035;
+        n.vx += (c.x - n.x) * 0.024;
+        n.vy += (c.y - n.y) * 0.024;
         n.vx *= 0.72;
         n.vy *= 0.72;
-        n.x = Math.max(70, Math.min(width - 70, n.x + n.vx));
-        n.y = Math.max(55, Math.min(height - 55, n.y + n.vy));
+        n.x = Math.max(85, Math.min(width - 85, n.x + n.vx));
+        n.y = Math.max(58, Math.min(height - 58, n.y + n.vy));
+      }
+    }
+
+    // Normalize coordinates to fill the 1120x680 canvas evenly, then resolve label-box collisions
+    if (positioned.length > 1) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const n of positioned) {
+        if (n.x < minX) minX = n.x;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.y > maxY) maxY = n.y;
+      }
+      const spanX = Math.max(maxX - minX, 1);
+      const spanY = Math.max(maxY - minY, 1);
+      const padX = 95, padY = 58, padBottom = 68;
+      for (const n of positioned) {
+        n.x = padX + ((n.x - minX) / spanX) * (width - padX * 2);
+        n.y = padY + ((n.y - minY) / spanY) * (height - padY - padBottom);
+      }
+      for (let pass = 0; pass < 24; pass++) {
+        for (let i = 0; i < positioned.length; i++) {
+          for (let j = i + 1; j < positioned.length; j++) {
+            const a = positioned[i];
+            const b = positioned[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const minDx = 122;
+            const minDy = 52;
+            if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+              const overlapX = (minDx - Math.abs(dx)) * 0.28;
+              const overlapY = (minDy - Math.abs(dy)) * 0.42;
+              const sx = dx >= 0 ? 1 : -1;
+              const sy = dy >= 0 ? 1 : -1;
+              if (Math.abs(dx) / minDx > Math.abs(dy) / minDy) {
+                a.x -= sx * overlapX;
+                b.x += sx * overlapX;
+              } else {
+                a.y -= sy * overlapY;
+                b.y += sy * overlapY;
+              }
+            }
+          }
+        }
+        for (const n of positioned) {
+          n.x = Math.max(padX, Math.min(width - padX, n.x));
+          n.y = Math.max(padY, Math.min(height - padBottom, n.y));
+        }
       }
     }
     return positioned;
@@ -344,12 +394,13 @@
       const r = Math.min(9 + Math.sqrt((n.sources_count || 1) * 3) + (n.degree || 0) * 0.5, 22);
       const color = TYPE_COLORS[n.type] || "var(--accent)";
       const isDim = sel && n.id !== sel && !selNeighbors.has(n.id);
-      const shortTitle = n.title.length > 16 ? n.title.slice(0, 15) + "…" : n.title;
+      const shortTitle = n.title.length > 11 ? n.title.slice(0, 10) + "…" : n.title;
       const stroke = n.id === sel ? "var(--text)" : "var(--bg-elev)";
       html += `
         <g class="graph-node ${isDim ? "dimmed" : ""}" data-node-id="${escHtml(n.id)}" transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})">
+          <title>${escHtml(n.title)} (${escHtml(TYPE_LABELS[n.type] || n.type)} · ${n.sources_count || 0} 源)</title>
           <circle r="${r.toFixed(1)}" fill="${color}" stroke="${stroke}" stroke-width="${n.id === sel ? 3 : 2}" />
-          <text y="${(r + 14).toFixed(1)}" text-anchor="middle">${escHtml(shortTitle)}</text>
+          <text y="${(r + 14).toFixed(1)}" text-anchor="middle" style="pointer-events:none;user-select:none;paint-order:stroke;stroke:var(--bg-elev);stroke-width:4px;stroke-linejoin:round;">${escHtml(shortTitle)}</text>
         </g>`;
     });
     html += "</g>";
@@ -766,7 +817,7 @@
           .map(
             (i) => `
         <div class="issue-item ${escHtml(i.severity)}">
-          <strong>[${escHtml(i.severity.toUpperCase())}] ${escHtml(i.code)}</strong> — ${escHtml(i.message)}
+          <strong>[${escHtml(i.severity.toUpperCase())}] ${escHtml(i.code)}</strong>${i.page_id ? ` <code>${escHtml(i.page_id)}</code>` : ""} — ${escHtml(i.message)}
         </div>`
           )
           .join("")

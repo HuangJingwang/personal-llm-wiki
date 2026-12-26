@@ -1,0 +1,47 @@
+{
+  "wiki_title": "Personal OKF / LLM Wiki",
+  "owner_alias": "Engineer",
+  "vault_dir": "vault",
+  "data_dir": "data",
+  "db_path": "data/wiki.db",
+  "graph_path": "data/graph.json",
+  "inbox_dir": "inbox",
+  "stale_days": 90,
+  "sources": {
+    "aster_public_content": {
+      "enabled": true,
+      "path": "~/workspace/aster/apps/web/content/public-content.json"
+    },
+    "experience_dirs": [
+      {
+        "name": "ops-experiences",
+        "path": "~/.ops-panel/experiences",
+        "enabled": true
+      },
+      {
+        "name": "qa-experiences",
+        "path": "~/.test-platform/experiences",
+        "enabled": true
+      }
+    ],
+    "git_repos": [
+      {
+        "alias": "personal-blog",
+        "path": "~/workspace/aster",
+        "enabled": true
+      }
+    ],
+    "inbox": {
+      "enabled": true,
+      "path": "inbox"
+    }
+  },
+  "sanitizer": {
+    "extra_internal_domains": [],
+    "extra_codenames": []
+  },
+  "llm": {
+    "default_mode": "local",
+    "timeout_seconds": 45
+  }
+}

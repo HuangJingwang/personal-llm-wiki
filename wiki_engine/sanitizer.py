@@ -234,7 +234,7 @@ class Sanitizer:
             ]
         )
 
-        # 5. Deep proprietary internal module source paths (e.g. /meeting/src/..., /orientation/src/...)
+        # 5. Deep proprietary internal module source paths & internal API routes
         rules.extend(
             [
                 (
@@ -243,6 +243,13 @@ class Sanitizer:
                         r"(?:~|\.)?/(?:app/meeting-host|meeting/src|orientation/src|packages/[a-z0-9_-]+/src)/[^\s)\"'`<>|,]+"
                     ),
                     "<INTERNAL_MODULE_PATH>",
+                ),
+                (
+                    "internal_path",
+                    re.compile(
+                        r"/(?:taskManage|templateCenter|folder/workItem)(?:/[A-Za-z0-9_.-]+)*"
+                    ),
+                    "<INTERNAL_API_ROUTE>",
                 ),
             ]
         )
@@ -389,6 +396,7 @@ class Sanitizer:
             ("local_path", re.compile(r"/Users/[A-Za-z0-9._-]+/")),
             ("local_path", re.compile(r"(?i)\bzqyl(?:-kaifa)?\b")),
             ("internal_codename", re.compile(r"(?i)\bcses(?:-[a-z0-9_]+)?\b")),
+            ("internal_path", re.compile(r"/(?:taskManage|templateCenter)/[A-Za-z0-9_.-]+")),
         ]
         for domain in self.extra_internal_domains:
             if domain != "yundiz.com":

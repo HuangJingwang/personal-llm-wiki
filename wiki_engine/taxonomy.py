@@ -621,6 +621,18 @@ def extract_tradeoff_sentences(markdown: str, limit: int = 4) -> List[str]:
     return out
 
 
+_ASCII_ONLY_RE = re.compile(r"^[a-z0-9_./+-]+$")
+
+
+def _keyword_present(text: str, kw_lower: str) -> bool:
+    """Match ASCII keywords with word boundaries to avoid collisions like 'rag' in 'coverage'."""
+    if not text or not kw_lower:
+        return False
+    if _ASCII_ONLY_RE.match(kw_lower) and len(kw_lower) <= 5:
+        return re.search(rf"(?<![a-z0-9]){re.escape(kw_lower)}(?![a-z0-9])", text) is not None
+    return kw_lower in text
+
+
 def match_score(source: Dict[str, Any], keywords: Tuple[str, ...]) -> int:
     """Score how strongly a sanitized source supports a concept/pattern/decision."""
     title = (source.get("title") or "").lower()
@@ -633,12 +645,12 @@ def match_score(source: Dict[str, Any], keywords: Tuple[str, ...]) -> int:
         k = kw.lower()
         if not k:
             continue
-        if k in title:
+        if _keyword_present(title, k):
             score += 6
-        if k in tags:
+        if _keyword_present(tags, k):
             score += 5
-        if k in summary:
+        if _keyword_present(summary, k):
             score += 3
-        if len(k) >= 3 and k in body_head:
+        if len(k) >= 3 and _keyword_present(body_head, k):
             score += 1
     return score

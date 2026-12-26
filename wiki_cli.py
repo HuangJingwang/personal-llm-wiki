@@ -188,7 +188,9 @@ def cmd_lint(args: argparse.Namespace) -> int:
         if d["issues"]:
             print("\nFindings:")
             for iss in d["issues"]:
-                print(f"  [{iss['severity'].upper():8s}] ({iss['code']}) {iss['message']}")
+                loc = iss.get("page_id") or iss.get("file") or ""
+                prefix = f"{loc} — " if loc else ""
+                print(f"  [{iss['severity'].upper():8s}] ({iss['code']}) {prefix}{iss['message']}")
 
     _print_result(res, args.json, _fmt)
     return 1 if res["summary"]["sanitization_leaks"] > 0 or res["summary"]["broken_links"] > 0 else 0

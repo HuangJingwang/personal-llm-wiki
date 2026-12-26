@@ -348,7 +348,7 @@ TOPIC_CANDIDATES: Tuple[TopicCandidateSpec, ...] = (
         title="用 Grafana k6 把接口契约与性能基线做成可重复执行的研发门禁",
         domain="testing-qa",
         article_pattern="项目展示 / 工具开发",
-        evidence_keywords=("k6", "performance", "contract", "prometheus", "replicas", "压测", "契约"),
+        evidence_keywords=("k6", "meeting-k6", "grafana k6", "performance and contract", "prometheus", "replicas", "压测"),
         aster_covered_keywords=("k6", "grafana k6", "性能压测与契约"),
         adjacent_aster_keywords=("websocket-gateway-overhaul", "voice-agent-practice-04-testing-and-evaluation"),
         alt_titles=(
@@ -496,15 +496,21 @@ def generate_blog_ideas(
 
     # 1. Write `vault/drafts/blog-topic-pool.md`
     pool_page_id = "draft/blog-topic-pool"
-    pool_provenance = [
-        {
-            "source_id": item["evidence_sources"][0]["source_id"],
-            "title": item["evidence_sources"][0]["title"],
-            "date": (item["evidence_sources"][0].get("published_at") or today_iso)[:10],
-            "kind": item["evidence_sources"][0]["source_kind"],
-        }
-        for item in ranked[:6]
-    ]
+    pool_provenance: List[Dict[str, str]] = []
+    seen_prov = set()
+    for item in ranked[:6]:
+        for src in item["evidence_sources"]:
+            if src["source_id"] not in seen_prov:
+                seen_prov.add(src["source_id"])
+                pool_provenance.append(
+                    {
+                        "source_id": src["source_id"],
+                        "title": src["title"],
+                        "date": (src.get("published_at") or today_iso)[:10],
+                        "kind": src["source_kind"],
+                    }
+                )
+                break
     pool_links: List[str] = []
     pool_out_links: List[Dict[str, Any]] = []
     for idx, item in enumerate(ranked[:top_outlines], 1):
@@ -546,11 +552,14 @@ def generate_blog_ideas(
     ]
     for idx, item in enumerate(ranked, 1):
         sp: TopicCandidateSpec = item["spec"]
-        adj_str = (
-            "、".join(p["title"][:22] for p in item["adjacent_aster"][:2])
-            if item["adjacent_aster"]
-            else "无直接重叠"
-        )
+        adj_titles = []
+        for p in item["adjacent_aster"]:
+            t = p["title"]
+            if t not in adj_titles:
+                adj_titles.append(t)
+            if len(adj_titles) >= 2:
+                break
+        adj_str = "；".join(adj_titles) if adj_titles else "无直接重叠"
         ev_str = f"{item['evidence_count']} 源"
         if item["git_commits_30d"]:
             ev_str += f" / {item['git_commits_30d']} commits"

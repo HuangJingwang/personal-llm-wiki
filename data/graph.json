@@ -1,0 +1,1153 @@
+{
+  "generated_at": "2026-12-26T16:51:48Z",
+  "stats": {
+    "nodes": 31,
+    "edges": 76,
+    "communities": 6
+  },
+  "communities": [
+    {
+      "id": "ai-agent",
+      "label": "AI Agent 与多模态系统",
+      "size": 12,
+      "members": [
+        "concept/voice-agent",
+        "concept/pipecat-and-realtime-pipeline",
+        "concept/multimodal-video-capture",
+        "concept/llm-structured-output-grounding",
+        "concept/foreground-background-memory",
+        "decision/adr-foreground-background-voice-architecture",
+        "decision/adr-deterministic-grounding-over-post-regex",
+        "decision/adr-event-driven-screen-capture",
+        "pattern/foreground-background-separation",
+        "pattern/llm-structured-output-resilience",
+        "pattern/write-once-idempotent-tool-retry",
+        "pattern/event-driven-multimodal-screen-sampling"
+      ]
+    },
+    {
+      "id": "backend-distributed",
+      "label": "高并发后端与分布式基础",
+      "size": 7,
+      "members": [
+        "concept/jvm-concurrency-and-zgc",
+        "concept/websocket-high-concurrency",
+        "concept/database-tx-and-consistency",
+        "concept/pulsar-and-event-streaming",
+        "concept/elasticsearch-and-search",
+        "pattern/websocket-resync-and-multinode-governance",
+        "pattern/transaction-es-consistency-and-projection"
+      ]
+    },
+    {
+      "id": "testing-qa",
+      "label": "自动化测试、Evals 与质量门禁",
+      "size": 4,
+      "members": [
+        "concept/e2e-and-contract-testing",
+        "concept/llm-evaluation-and-replayer",
+        "decision/adr-anti-bypass-high-fidelity-qa",
+        "pattern/anti-bypass-high-fidelity-testing"
+      ]
+    },
+    {
+      "id": "security-auth",
+      "label": "权限模型与安全防线",
+      "size": 4,
+      "members": [
+        "concept/openfga-and-rebac-auth",
+        "concept/security-and-sanitization",
+        "decision/adr-openfga-rebac-over-opa",
+        "pattern/zero-secret-persistence-and-observability"
+      ]
+    },
+    {
+      "id": "frontend-ui",
+      "label": "前端交互与浮层治理",
+      "size": 2,
+      "members": [
+        "concept/ui-overlay-and-layout",
+        "pattern/ui-overlay-isolation-and-anti-occlusion"
+      ]
+    },
+    {
+      "id": "knowledge-architecture",
+      "label": "知识架构与 OKF / RAG",
+      "size": 2,
+      "members": [
+        "concept/rag-and-okf-wiki",
+        "decision/adr-okf-llm-wiki-over-pure-rag"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "concept/voice-agent",
+      "type": "concept",
+      "slug": "voice-agent",
+      "title": "Voice Agent 与实时语音架构",
+      "description": "面向会议与实时对话的语音 Agent 架构，涵盖模型接入路线、端到端与级联链路、唤醒打断、前后台分离和模型评测。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 16,
+      "degree": 9,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "Voice Agent",
+        "Voice AI",
+        "实时语音",
+        "Mina"
+      ]
+    },
+    {
+      "id": "concept/e2e-and-contract-testing",
+      "type": "concept",
+      "slug": "e2e-and-contract-testing",
+      "title": "桌面/Web E2E、契约测试与 k6 性能门禁",
+      "description": "拒绝虚假通过的高保真测试工程：Anti-Bypass 防绕过原则、UI 端到端闭环、k6 性能契约套件、测试数据保留契约与 Agentic 自愈沉淀。",
+      "domain": "testing-qa",
+      "community": "自动化测试、Evals 与质量门禁",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 13,
+      "degree": 10,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "E2E",
+        "k6",
+        "契约测试",
+        "Anti-Bypass",
+        "自愈"
+      ]
+    },
+    {
+      "id": "concept/pipecat-and-realtime-pipeline",
+      "type": "concept",
+      "slug": "pipecat-and-realtime-pipeline",
+      "title": "Pipecat、LiveKit 与实时音视频 Pipeline",
+      "description": "基于 Pipecat、LiveKit 与 LiteLLM 的帧级流式音视频管道编排、VAD/轮次检测、可观测性埋点与多路输入控制。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 10,
+      "degree": 5,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "Pipecat",
+        "LiveKit",
+        "LiteLLM",
+        "RTC"
+      ]
+    },
+    {
+      "id": "concept/ui-overlay-and-layout",
+      "type": "concept",
+      "slug": "ui-overlay-and-layout",
+      "title": "前端浮层生命周期、作用域隔离与防遮挡治理",
+      "description": "复杂工作台 UI 的高频顽疾治理：高层弹窗内二级弹层 z-index 与 elementFromPoint 校验、右键菜单孤儿浮层隔离、容器防裁切与作用域限定选择器。",
+      "domain": "frontend-ui",
+      "community": "前端交互与浮层治理",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 10,
+      "degree": 3,
+      "updated_at": "2026-12-04",
+      "tags": [
+        "UI",
+        "Overlay",
+        "z-index",
+        "前端治理"
+      ]
+    },
+    {
+      "id": "concept/llm-evaluation-and-replayer",
+      "type": "concept",
+      "slug": "llm-evaluation-and-replayer",
+      "title": "LLM & Voice Agent 自动化评测体系",
+      "description": "让 AI 当测试用户并构建包含数据集（Datasets）、确定性评分器（Graders）、裁判模型（Judges）与虚拟回放器（Virtual Replayer）的闭环评测。",
+      "domain": "testing-qa",
+      "community": "自动化测试、Evals 与质量门禁",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 9,
+      "degree": 7,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "AI 评测",
+        "Evals",
+        "Virtual Replayer",
+        "自动化测试"
+      ]
+    },
+    {
+      "id": "concept/jvm-concurrency-and-zgc",
+      "type": "concept",
+      "slug": "jvm-concurrency-and-zgc",
+      "title": "Modern Java (JDK 21)、虚拟线程与分代 ZGC",
+      "description": "从 JDK 8 升级到 JDK 21 的语言特性、虚拟线程调度模型、ZGC/分代 ZGC 低延迟垃圾回收，以及 Redisson 分布式锁并发控制。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 8,
+      "degree": 3,
+      "updated_at": "2026-12-07",
+      "tags": [
+        "Java",
+        "JDK21",
+        "虚拟线程",
+        "ZGC",
+        "并发"
+      ]
+    },
+    {
+      "id": "concept/openfga-and-rebac-auth",
+      "type": "concept",
+      "slug": "openfga-and-rebac-auth",
+      "title": "ReBAC 关系权限模型与 OpenFGA 实战",
+      "description": "细粒度关系型权限系统设计：ReBAC 与 OPA 选型对比、OpenFGA 模块化建模、图遍历、Search With Permissions 性能权衡与部署实践。",
+      "domain": "security-auth",
+      "community": "权限模型与安全防线",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 8,
+      "degree": 3,
+      "updated_at": "2025-04-15",
+      "tags": [
+        "OpenFGA",
+        "ReBAC",
+        "权限系统",
+        "安全"
+      ]
+    },
+    {
+      "id": "concept/multimodal-video-capture",
+      "type": "concept",
+      "slug": "multimodal-video-capture",
+      "title": "多模态共享屏幕视频采集与视觉理解",
+      "description": "面向 AI 会议助手的共享屏幕采集策略：告别死板定时截图，结合帧变化检测、滚动稳定检测（scroll settle）、字幕遮罩与关键帧配图选配。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 7,
+      "degree": 7,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "多模态",
+        "视频采集",
+        "共享屏幕",
+        "RTC",
+        "Vision"
+      ]
+    },
+    {
+      "id": "concept/websocket-high-concurrency",
+      "type": "concept",
+      "slug": "websocket-high-concurrency",
+      "title": "WebSocket 高并发网关与消息可靠投递",
+      "description": "大规模 WebSocket 实时网关的全链路性能优化、多节点路由治理、topicVersion 断线补偿/补发机制与无线程阻塞队列设计。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 7,
+      "degree": 8,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "WebSocket",
+        "高并发",
+        "实时网关",
+        "性能优化"
+      ]
+    },
+    {
+      "id": "concept/database-tx-and-consistency",
+      "type": "concept",
+      "slug": "database-tx-and-consistency",
+      "title": "数据库事务、存储引擎与跨视图一致性",
+      "description": "涵盖 MongoDB/MySQL 事务机制对比、jOOQ 事务内读写绑定防死锁、ES 延迟绕开策略与写后多视图投影核验。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 6,
+      "degree": 9,
+      "updated_at": "2026-12-04",
+      "tags": [
+        "数据库",
+        "事务",
+        "一致性",
+        "MongoDB",
+        "jOOQ"
+      ]
+    },
+    {
+      "id": "concept/llm-structured-output-grounding",
+      "type": "concept",
+      "slug": "llm-structured-output-grounding",
+      "title": "LLM 结构化输出容错与确定性 Grounding",
+      "description": "大模型结构化输出在生产环境的稳定性治理：strict json_schema 降级回退、截断拆分、条目级裁剪、移除脆弱后置正则裁判并建立可溯源 Grounding。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 5,
+      "degree": 7,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "LLM",
+        "结构化输出",
+        "Grounding",
+        "容错设计"
+      ]
+    },
+    {
+      "id": "concept/rag-and-okf-wiki",
+      "type": "concept",
+      "slug": "rag-and-okf-wiki",
+      "title": "从 RAG 到 OKF 0.2 与编译型 LLM Wiki",
+      "description": "系统比较传统 RAG、GraphRAG、LightRAG、PageIndex、时序图谱与编译型 LLM Wiki，并以 OKF 0.2 统一元数据、来源溯源与信任信号。",
+      "domain": "knowledge-architecture",
+      "community": "知识架构与 OKF / RAG",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 5,
+      "degree": 5,
+      "updated_at": "2026-12-26",
+      "tags": [
+        "OKF",
+        "LLM Wiki",
+        "RAG",
+        "GraphRAG",
+        "LightRAG",
+        "知识图谱"
+      ]
+    },
+    {
+      "id": "concept/pulsar-and-event-streaming",
+      "type": "concept",
+      "slug": "pulsar-and-event-streaming",
+      "title": "Apache Pulsar、BookKeeper 与高性能消息队列",
+      "description": "存算分离消息中间件架构解析，涵盖 Pulsar 定时消息、BookKeeper 存储引擎、Disruptor 内存环形队列与 EventBus 解耦模式。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 5,
+      "degree": 4,
+      "updated_at": "2026-12-07",
+      "tags": [
+        "Pulsar",
+        "BookKeeper",
+        "Disruptor",
+        "消息队列"
+      ]
+    },
+    {
+      "id": "concept/security-and-sanitization",
+      "type": "concept",
+      "slug": "security-and-sanitization",
+      "title": "研发安全边界与敏感信息脱敏治理",
+      "description": "录制试调禁止落盘明文 Token/Cookie、Webhook 真实签发与轮换验证，以及个人知识库脱离企业内网的强脱敏红线。",
+      "domain": "security-auth",
+      "community": "权限模型与安全防线",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 3,
+      "degree": 5,
+      "updated_at": "2026-12-16",
+      "tags": [
+        "安全",
+        "脱敏",
+        "Webhook",
+        "隐私边界"
+      ]
+    },
+    {
+      "id": "concept/elasticsearch-and-search",
+      "type": "concept",
+      "slug": "elasticsearch-and-search",
+      "title": "Elasticsearch 倒排索引与检索一致性",
+      "description": "倒排索引核心结构与近实时写入延迟特征，以及业务写链路和自动化测试中应对 ES 检索未命中的正确姿势。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 3,
+      "degree": 5,
+      "updated_at": "2026-12-04",
+      "tags": [
+        "Elasticsearch",
+        "倒排索引",
+        "搜索"
+      ]
+    },
+    {
+      "id": "concept/foreground-background-memory",
+      "type": "concept",
+      "slug": "foreground-background-memory",
+      "title": "前后台分离与 Agent 长期记忆管理",
+      "description": "将低延迟交互主链路与后台异步记忆整理、工具写操作、长期上下文沉淀解耦，兼顾实时体验与记忆一致性。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 3,
+      "degree": 7,
+      "updated_at": "2026-11-25",
+      "tags": [
+        "前后台分离",
+        "记忆管理",
+        "长期记忆",
+        "Agent"
+      ]
+    },
+    {
+      "id": "decision/adr-foreground-background-voice-architecture",
+      "type": "decision",
+      "slug": "adr-foreground-background-voice-architecture",
+      "title": "ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once",
+      "description": "实时语音通道专注低延迟交互，记忆整理与外部写操作下沉后台并配齐幂等防重机制。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 16,
+      "degree": 5,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "decision/adr-anti-bypass-high-fidelity-qa",
+      "type": "decision",
+      "slug": "adr-anti-bypass-high-fidelity-qa",
+      "title": "ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则",
+      "description": "所有关键写操作和浮层交互必须在真实 UI + 真实后端投影链路验收，宁可暴露不稳定也不允许绕过式“修绿”。",
+      "domain": "testing-qa",
+      "community": "自动化测试、Evals 与质量门禁",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 8,
+      "degree": 6,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "testing-qa"
+      ]
+    },
+    {
+      "id": "decision/adr-openfga-rebac-over-opa",
+      "type": "decision",
+      "slug": "adr-openfga-rebac-over-opa",
+      "title": "ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎",
+      "description": "针对文档/项目/工作空间等强层级继承与对象共享场景，选择基于关系图谱的 OpenFGA，而非以无状态策略评估见长的 OPA。",
+      "domain": "security-auth",
+      "community": "权限模型与安全防线",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 8,
+      "degree": 3,
+      "updated_at": "2025-04-15",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "security-auth"
+      ]
+    },
+    {
+      "id": "decision/adr-deterministic-grounding-over-post-regex",
+      "type": "decision",
+      "slug": "adr-deterministic-grounding-over-post-regex",
+      "title": "ADR：移除后置正则语义裁判，转向确定性 Grounding 与自动化 Evals",
+      "description": "停止用不断膨胀的正则补丁猜测 LLM 语义是否正确，改为显式证据绑定、条目级裁剪与离线评测闭环。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 6,
+      "degree": 3,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "decision/adr-okf-llm-wiki-over-pure-rag",
+      "type": "decision",
+      "slug": "adr-okf-llm-wiki-over-pure-rag",
+      "title": "ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG",
+      "description": "将长期演进的概念、工程模式与架构决策预编译为 OKF 0.2 Markdown + SQLite FTS5，按需回查原文，避免每次提问重复拼凑切片。",
+      "domain": "knowledge-architecture",
+      "community": "知识架构与 OKF / RAG",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 5,
+      "degree": 3,
+      "updated_at": "2026-12-26",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "knowledge-architecture"
+      ]
+    },
+    {
+      "id": "decision/adr-event-driven-screen-capture",
+      "type": "decision",
+      "slug": "adr-event-driven-screen-capture",
+      "title": "ADR：共享屏幕多模态理解采用事件驱动抽帧而非固定频率截屏",
+      "description": "通过画面差分、字幕遮罩与滚动稳定检测精准捕捉有效帧，平衡视觉理解完整度与多模态推理成本。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "accepted",
+      "sources_count": 2,
+      "degree": 3,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "pattern/ui-overlay-isolation-and-anti-occlusion",
+      "type": "pattern",
+      "slug": "ui-overlay-isolation-and-anti-occlusion",
+      "title": "浮层作用域隔离、防遮挡与孤儿菜单治理模式",
+      "description": "针对复杂工作台弹窗、右键菜单与二级弹层，强制做作用域隔离、z-index 层级验证和 elementFromPoint 防遮挡断言。",
+      "domain": "frontend-ui",
+      "community": "前端交互与浮层治理",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 10,
+      "degree": 3,
+      "updated_at": "2026-12-04",
+      "tags": [
+        "anti-pattern",
+        "critical",
+        "frontend-ui"
+      ]
+    },
+    {
+      "id": "pattern/anti-bypass-high-fidelity-testing",
+      "type": "pattern",
+      "slug": "anti-bypass-high-fidelity-testing",
+      "title": "Anti-Bypass 防绕过与高保真端到端验证模式",
+      "description": "禁止用“本地环境问题”跳过页面红字或关键配置缺失，禁止用 API 直调替代 UI 保存闭环，禁止在检索未命中时偷偷换接口绕过。",
+      "domain": "testing-qa",
+      "community": "自动化测试、Evals 与质量门禁",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 9,
+      "degree": 4,
+      "updated_at": "2026-12-16",
+      "tags": [
+        "anti-pattern",
+        "critical",
+        "testing-qa"
+      ]
+    },
+    {
+      "id": "pattern/websocket-resync-and-multinode-governance",
+      "type": "pattern",
+      "slug": "websocket-resync-and-multinode-governance",
+      "title": "WebSocket 多节点路由治理与 topicVersion 断线补偿模式",
+      "description": "在高并发实时推送链路中，结合单调版本游标（topicVersion）、断线补发窗口与无阻塞分发队列避免消息静默丢失。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 7,
+      "degree": 2,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "backend-distributed"
+      ]
+    },
+    {
+      "id": "pattern/foreground-background-separation",
+      "type": "pattern",
+      "slug": "foreground-background-separation",
+      "title": "前后台分离与异步记忆编排模式",
+      "description": "将实时交互主回路（语音/对话响应）与耗时的后台推理、记忆摘要、外部工具写入彻底解耦。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 4,
+      "degree": 4,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "pattern/llm-structured-output-resilience",
+      "type": "pattern",
+      "slug": "llm-structured-output-resilience",
+      "title": "LLM 结构化输出容错、条目级降级与确定性 Grounding",
+      "description": "用协议降级、定向 JSON 修复、条目级优雅裁剪与可溯源 Grounding，替代脆弱的后置正则语义硬拦截。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 4,
+      "degree": 3,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "pattern/zero-secret-persistence-and-observability",
+      "type": "pattern",
+      "slug": "zero-secret-persistence-and-observability",
+      "title": "试调零明文凭证落盘与全副本可观测性防线",
+      "description": "录制/回放工具严禁将明文 Token、Cookie 写入磁盘或日志；排查多副本服务指标时须核实覆盖全部副本，避免局部监控盲区。",
+      "domain": "security-auth",
+      "community": "权限模型与安全防线",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 4,
+      "degree": 3,
+      "updated_at": "2026-12-16",
+      "tags": [
+        "anti-pattern",
+        "critical",
+        "security-auth"
+      ]
+    },
+    {
+      "id": "pattern/transaction-es-consistency-and-projection",
+      "type": "pattern",
+      "slug": "transaction-es-consistency-and-projection",
+      "title": "事务内禁用 ES 读后写与跨视图投影一致校验",
+      "description": "同一事务内先查后改必须绑定同一数据库事务上下文并禁用 ES 近实时查询，且写操作后须核对列表/计数投影一致性。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 4,
+      "degree": 5,
+      "updated_at": "2026-12-04",
+      "tags": [
+        "anti-pattern",
+        "critical",
+        "backend-distributed"
+      ]
+    },
+    {
+      "id": "pattern/write-once-idempotent-tool-retry",
+      "type": "pattern",
+      "slug": "write-once-idempotent-tool-retry",
+      "title": "Agent 工具调用超时与 Write-Once 幂等重试模式",
+      "description": "工具调用超时但不确定下游是否成功时，借助幂等键与状态回查避免 LLM 重试触发重复写入。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 3,
+      "degree": 4,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "critical",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "pattern/event-driven-multimodal-screen-sampling",
+      "type": "pattern",
+      "slug": "event-driven-multimodal-screen-sampling",
+      "title": "事件驱动的多模态共享屏幕采集与防抖抽帧模式",
+      "description": "摒弃固定频率盲目截图，结合画面变化检测、滚动稳定检测（scroll settle）、字幕遮罩与时间区间代表性配图选配控制多模态成本。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "sources_count": 2,
+      "degree": 4,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "ai-agent"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "concept/voice-agent",
+      "target": "concept/pipecat-and-realtime-pipeline",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "concept/llm-evaluation-and-replayer",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "concept/multimodal-video-capture",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "concept/foreground-background-memory",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "pattern/foreground-background-separation",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "pattern/write-once-idempotent-tool-retry",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "pattern/event-driven-multimodal-screen-sampling",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "decision/adr-foreground-background-voice-architecture",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/voice-agent",
+      "target": "decision/adr-event-driven-screen-capture",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/pipecat-and-realtime-pipeline",
+      "target": "concept/multimodal-video-capture",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/pipecat-and-realtime-pipeline",
+      "target": "concept/foreground-background-memory",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/pipecat-and-realtime-pipeline",
+      "target": "pattern/foreground-background-separation",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/pipecat-and-realtime-pipeline",
+      "target": "decision/adr-foreground-background-voice-architecture",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/rag-and-okf-wiki",
+      "target": "concept/llm-structured-output-grounding",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/rag-and-okf-wiki",
+      "target": "concept/foreground-background-memory",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/rag-and-okf-wiki",
+      "target": "concept/elasticsearch-and-search",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/rag-and-okf-wiki",
+      "target": "decision/adr-okf-llm-wiki-over-pure-rag",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/multimodal-video-capture",
+      "target": "concept/llm-structured-output-grounding",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/multimodal-video-capture",
+      "target": "pattern/event-driven-multimodal-screen-sampling",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/multimodal-video-capture",
+      "target": "decision/adr-event-driven-screen-capture",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/llm-structured-output-grounding",
+      "target": "concept/llm-evaluation-and-replayer",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/llm-structured-output-grounding",
+      "target": "pattern/llm-structured-output-resilience",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/llm-structured-output-grounding",
+      "target": "pattern/event-driven-multimodal-screen-sampling",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/llm-structured-output-grounding",
+      "target": "decision/adr-deterministic-grounding-over-post-regex",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/llm-evaluation-and-replayer",
+      "target": "concept/e2e-and-contract-testing",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/llm-evaluation-and-replayer",
+      "target": "pattern/llm-structured-output-resilience",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/llm-evaluation-and-replayer",
+      "target": "decision/adr-deterministic-grounding-over-post-regex",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/foreground-background-memory",
+      "target": "concept/websocket-high-concurrency",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/foreground-background-memory",
+      "target": "pattern/foreground-background-separation",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/foreground-background-memory",
+      "target": "pattern/write-once-idempotent-tool-retry",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/foreground-background-memory",
+      "target": "decision/adr-foreground-background-voice-architecture",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/websocket-high-concurrency",
+      "target": "concept/pulsar-and-event-streaming",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/websocket-high-concurrency",
+      "target": "concept/jvm-concurrency-and-zgc",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/websocket-high-concurrency",
+      "target": "concept/e2e-and-contract-testing",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/websocket-high-concurrency",
+      "target": "pattern/websocket-resync-and-multinode-governance",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/pulsar-and-event-streaming",
+      "target": "concept/jvm-concurrency-and-zgc",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/pulsar-and-event-streaming",
+      "target": "concept/database-tx-and-consistency",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/pulsar-and-event-streaming",
+      "target": "pattern/websocket-resync-and-multinode-governance",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/openfga-and-rebac-auth",
+      "target": "concept/database-tx-and-consistency",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/openfga-and-rebac-auth",
+      "target": "concept/security-and-sanitization",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/openfga-and-rebac-auth",
+      "target": "decision/adr-openfga-rebac-over-opa",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/jvm-concurrency-and-zgc",
+      "target": "concept/database-tx-and-consistency",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "concept/elasticsearch-and-search",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "concept/e2e-and-contract-testing",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "pattern/write-once-idempotent-tool-retry",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "pattern/transaction-es-consistency-and-projection",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "decision/adr-openfga-rebac-over-opa",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/database-tx-and-consistency",
+      "target": "decision/adr-anti-bypass-high-fidelity-qa",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/elasticsearch-and-search",
+      "target": "pattern/transaction-es-consistency-and-projection",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/elasticsearch-and-search",
+      "target": "pattern/anti-bypass-high-fidelity-testing",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/elasticsearch-and-search",
+      "target": "decision/adr-okf-llm-wiki-over-pure-rag",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "concept/ui-overlay-and-layout",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "pattern/transaction-es-consistency-and-projection",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "pattern/ui-overlay-isolation-and-anti-occlusion",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "pattern/anti-bypass-high-fidelity-testing",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "pattern/zero-secret-persistence-and-observability",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/e2e-and-contract-testing",
+      "target": "decision/adr-anti-bypass-high-fidelity-qa",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/ui-overlay-and-layout",
+      "target": "pattern/ui-overlay-isolation-and-anti-occlusion",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/ui-overlay-and-layout",
+      "target": "decision/adr-anti-bypass-high-fidelity-qa",
+      "relation": "governed_by",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/security-and-sanitization",
+      "target": "concept/e2e-and-contract-testing",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/security-and-sanitization",
+      "target": "concept/rag-and-okf-wiki",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/security-and-sanitization",
+      "target": "pattern/anti-bypass-high-fidelity-testing",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "concept/security-and-sanitization",
+      "target": "pattern/zero-secret-persistence-and-observability",
+      "relation": "has_pattern",
+      "weight": 2.5
+    },
+    {
+      "source": "decision/adr-okf-llm-wiki-over-pure-rag",
+      "target": "pattern/zero-secret-persistence-and-observability",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-openfga-rebac-over-opa",
+      "target": "pattern/transaction-es-consistency-and-projection",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-deterministic-grounding-over-post-regex",
+      "target": "pattern/llm-structured-output-resilience",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-foreground-background-voice-architecture",
+      "target": "pattern/foreground-background-separation",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-foreground-background-voice-architecture",
+      "target": "pattern/write-once-idempotent-tool-retry",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-event-driven-screen-capture",
+      "target": "pattern/event-driven-multimodal-screen-sampling",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-anti-bypass-high-fidelity-qa",
+      "target": "pattern/anti-bypass-high-fidelity-testing",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-anti-bypass-high-fidelity-qa",
+      "target": "pattern/ui-overlay-isolation-and-anti-occlusion",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "decision/adr-anti-bypass-high-fidelity-qa",
+      "target": "pattern/transaction-es-consistency-and-projection",
+      "relation": "enforces",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/llm-evaluation-and-replayer",
+      "target": "concept/multimodal-video-capture",
+      "relation": "co_occurs_with",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/llm-evaluation-and-replayer",
+      "target": "concept/websocket-high-concurrency",
+      "relation": "co_occurs_with",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/llm-structured-output-grounding",
+      "target": "concept/websocket-high-concurrency",
+      "relation": "co_occurs_with",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/multimodal-video-capture",
+      "target": "concept/websocket-high-concurrency",
+      "relation": "co_occurs_with",
+      "weight": 2.5
+    }
+  ]
+}

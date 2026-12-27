@@ -1,4 +1,4 @@
-"""Tests for SQLite + FTS5 bilingual search, provenance, and backlinks."""
+"""Tests for SQLite + FTS5 bilingual/symbol search, rowid deletion, OR fallback, and LLM cache."""
 
 from __future__ import annotations
 
@@ -17,70 +17,124 @@ class TestStoreAndFTS(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_bilingual_tokenization(self) -> None:
-        tokens = build_search_tokens("前后台分离与 Pipecat 实时语音")
-        self.assertIn("前后台"[:2], tokens)
-        self.assertIn("后台", tokens)
+    def test_bilingual_and_technical_symbol_tokenization(self) -> None:
+        tokens = build_search_tokens("前后台分离与 Pipecat json_schema z-index anti-bypass write-once")
+        self.assertIn("前后", tokens)
         self.assertIn("pipecat", tokens)
-        q = build_fts_query("前后台分离 Pipecat")
-        self.assertIn('"pipecat"*', q)
-        self.assertIn('"前后"', q)
+        self.assertIn("json", tokens)
+        self.assertIn("schema", tokens)
+        self.assertIn("z", tokens)
+        self.assertIn("index", tokens)
 
-    def test_fts5_search_chinese_english_and_backlinks(self) -> None:
+        q_sym = build_fts_query("json_schema")
+        self.assertIn('"json"*', q_sym)
+        self.assertIn('"schema"*', q_sym)
+        q_z = build_fts_query("z-index")
+        self.assertIn('"z"', q_z)
+        self.assertIn('"index"*', q_z)
+
+    def test_fts5_search_chinese_english_tech_symbols_or_fallback_and_backlinks(self) -> None:
         pages = [
             {
-                "page_id": "concept/voice-agent",
+                "page_id": "concept/llm-structured-output-grounding",
                 "page_type": "concept",
-                "slug": "voice-agent",
-                "title": "Voice Agent 与实时语音架构",
-                "description": "涵盖 Pipecat 与前后台分离架构",
+                "slug": "llm-structured-output-grounding",
+                "title": "LLM 结构化输出容错与确定性 Grounding",
+                "description": "strict json_schema 降级回退与自愈重试",
                 "domain": "ai-agent",
-                "tags": ["Voice Agent", "Pipecat"],
-                "file_path": "concepts/voice-agent.md",
-                "body_markdown": "# Voice Agent\n使用 Pipecat 构建低延迟实时语音链路。",
-                "provenance": [{"source_id": "aster:v1", "title": "Voice 1", "date": "2026-11-14", "kind": "aster_post"}],
+                "tags": ["json_schema", "Grounding"],
+                "file_path": "concepts/llm-structured-output-grounding.md",
+                "body_markdown": "# LLM\n处理 strict json_schema 返回 200 invalid_json 降级。",
+                "provenance": [{"source_id": "s1", "title": "S1", "date": "2026-12-20", "kind": "inbox_note"}],
                 "links": ["[[pattern/fg-bg]]"],
                 "sources_count": 1,
-                "updated_at": "2026-11-14",
-                "last_verified": "2026-12-26",
+                "updated_at": "2026-12-20",
+                "last_verified": "2026-12-27",
             },
             {
                 "page_id": "pattern/fg-bg",
                 "page_type": "pattern",
                 "slug": "fg-bg",
-                "title": "前后台分离与异步记忆编排模式",
-                "description": "解耦前台低延迟响应与后台记忆汇总",
+                "title": "前后台分离与 Write-Once 工具重试",
+                "description": "解耦前台低延迟响应与后台记忆汇总，保障 write-once 幂等与 anti-bypass 测试",
                 "domain": "ai-agent",
-                "tags": ["前后台分离", "记忆管理"],
+                "tags": ["前后台分离", "write-once", "anti-bypass"],
                 "file_path": "patterns/fg-bg.md",
-                "body_markdown": "# 前后台分离\n避免后台写入阻塞主语音对话通道。",
-                "provenance": [{"source_id": "aster:v3", "title": "Voice 3", "date": "2026-11-15", "kind": "aster_post"}],
-                "links": ["[[concept/voice-agent]]"],
+                "body_markdown": "# 前后台分离\n覆盖 write-once 幂等、anti-bypass 与浮层 z-index 校验。",
+                "provenance": [{"source_id": "s2", "title": "S2", "date": "2026-12-21", "kind": "aster_post"}],
+                "links": ["[[concept/llm-structured-output-grounding]]"],
                 "sources_count": 1,
-                "updated_at": "2026-11-15",
-                "last_verified": "2026-12-26",
+                "updated_at": "2026-12-21",
+                "last_verified": "2026-12-27",
             },
         ]
         links = [
-            {"source_page_id": "concept/voice-agent", "target_page_id": "pattern/fg-bg", "relation": "has_pattern", "weight": 2.5},
-            {"source_page_id": "pattern/fg-bg", "target_page_id": "concept/voice-agent", "relation": "applies_to", "weight": 2.5},
+            {"source_page_id": "concept/llm-structured-output-grounding", "target_page_id": "pattern/fg-bg", "relation": "has_pattern", "weight": 2.5},
+            {"source_page_id": "pattern/fg-bg", "target_page_id": "concept/llm-structured-output-grounding", "relation": "applies_to", "weight": 2.5},
         ]
         self.store.replace_wiki_pages_by_types(("concept", "pattern"), pages, links)
 
-        # Chinese FTS5 search
-        res_cn = self.store.search("前后台分离")
-        ids_cn = [h["page_id"] for h in res_cn["wiki_hits"]]
-        self.assertIn("pattern/fg-bg", ids_cn)
+        # Technical symbol queries MUST hit via FTS5 (not LIKE fallback)
+        for term, expected_id in (
+            ("json_schema", "concept/llm-structured-output-grounding"),
+            ("z-index", "pattern/fg-bg"),
+            ("anti-bypass", "pattern/fg-bg"),
+            ("write-once", "pattern/fg-bg"),
+            ("前后台分离", "pattern/fg-bg"),
+        ):
+            res = self.store.search(term)
+            self.assertEqual(res["match_mode"], "fts_and", f"Expected FTS AND hit for {term}")
+            ids = [h["page_id"] for h in res["wiki_hits"]]
+            self.assertIn(expected_id, ids, f"Missing expected hit {expected_id} for {term}")
 
-        # English FTS5 search
-        res_en = self.store.search("Pipecat")
-        ids_en = [h["page_id"] for h in res_en["wiki_hits"]]
-        self.assertIn("concept/voice-agent", ids_en)
+        # Multi-term strict AND 0-hit gracefully degrades to FTS5 OR ranking
+        res_or = self.store.search("json_schema NonExistentTokenXYZ")
+        self.assertEqual(res_or["match_mode"], "fts_or_fallback")
+        self.assertIn("concept/llm-structured-output-grounding", [h["page_id"] for h in res_or["wiki_hits"]])
 
         # Backlinks check
-        fetched = self.store.get_wiki_page("concept/voice-agent")
+        fetched = self.store.get_wiki_page("concept/llm-structured-output-grounding")
         self.assertEqual(len(fetched["backlinks"]), 1)
         self.assertEqual(fetched["backlinks"][0]["source_page_id"], "pattern/fg-bg")
+
+    def test_batch_source_upsert_rowid_fts_cleanup_and_llm_cache(self) -> None:
+        batch = [
+            {
+                "source_id": f"src:{i}",
+                "ingestor": "inbox",
+                "source_kind": "inbox_note",
+                "title": f"Note {i} json_schema",
+                "source_ref": f"inbox/{i}.md",
+                "published_at": "2026-12-27",
+                "updated_at": "2026-12-27",
+                "domain": "ai-agent",
+                "tags": ["json_schema"],
+                "summary": "summary",
+                "body_markdown": f"Body {i} about json_schema",
+                "metadata": {},
+                "content_hash": f"hash-{i}",
+                "sanitized_redactions": 0,
+                "redactions_map": {},
+            }
+            for i in range(5)
+        ]
+        st1 = self.store.upsert_sources_batch(batch)
+        self.assertEqual(st1, ["inserted"] * 5)
+        st2 = self.store.upsert_sources_batch(batch)
+        self.assertEqual(st2, ["skipped"] * 5)
+
+        # Updating a source replaces FTS cleanly via rowid map without duplicates
+        batch[0]["content_hash"] = "hash-0-v2"
+        batch[0]["title"] = "Updated Note 0 z-index"
+        self.assertEqual(self.store.upsert_source(batch[0]), "updated")
+        with self.store._session() as conn:
+            cnt = conn.execute("SELECT COUNT(*) FROM sources_fts").fetchone()[0]
+        self.assertEqual(cnt, 5)
+
+        # LLM cache persistence
+        self.assertIsNone(self.store.get_llm_cache("k1"))
+        self.store.set_llm_cache("k1", "gpt-test", "phash", "cached synthesis")
+        self.assertEqual(self.store.get_llm_cache("k1"), "cached synthesis")
 
 
 if __name__ == "__main__":

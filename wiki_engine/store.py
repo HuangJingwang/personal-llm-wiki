@@ -1,10 +1,14 @@
 """SQLite + FTS5 Knowledge Store for Personal OKF / LLM Wiki.
 
 Features:
-- Content-hash incremental tracking (`sources` table) for idempotent ingestion
-- Bilingual CJK + English FTS5 indexing (unigram + bigram CJK tokens alongside word tokens)
-- First-class tracking of compiled Wiki pages, outgoing [[wikilinks]] & backlinks
-- Ingestion runs & sanitization audit history
+- Managed connection context (`_session()`) with explicit close, `timeout=30.0`,
+  `PRAGMA busy_timeout = 30000`, and `PRAGMA foreign_keys = ON`
+- Content-hash incremental tracking (`sources` table) + single-transaction batch upsert
+- Bilingual CJK + English FTS5 indexing with technical symbol splitting
+  (`json_schema`, `z-index`, `anti-bypass`, `write-once`) and strict-AND -> OR fallback
+- O(log N) rowid-indexed FTS5 deletion via `wiki_fts_map` / `sources_fts_map`
+- Persistent `llm_cache` table to avoid redundant LLM calls
+- First-class tracking of compiled Wiki pages (`managed_by`, `locked`), links, and audits
 """
 
 from __future__ import annotations
@@ -12,13 +16,15 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 
 CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 ASCII_WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./+-]*")
+TECH_SEP_RE = re.compile(r"[-_/.+]+")
 
 
 def utc_now_iso() -> str:
@@ -26,18 +32,21 @@ def utc_now_iso() -> str:
 
 
 def build_search_tokens(text: str) -> str:
-    """Produce FTS5-friendly tokens supporting both English terms and CJK substring search."""
+    """Produce FTS5-friendly tokens supporting CJK substrings and technical symbol terms."""
     if not text:
         return ""
     tokens: List[str] = []
-    # Keep ASCII / technical words (lowercased, split on separators too)
     for match in ASCII_WORD_RE.finditer(text):
         word = match.group(0).lower()
         tokens.append(word)
-        if any(sep in word for sep in ("-", "_", "/", ".")):
-            for part in re.split(r"[-_/.]+", word):
-                if len(part) >= 2:
-                    tokens.append(part)
+        if TECH_SEP_RE.search(word):
+            parts = [re.sub(r"[^a-z0-9]", "", p) for p in TECH_SEP_RE.split(word)]
+            parts = [p for p in parts if p]
+            for part in parts:
+                tokens.append(part)
+            joined = "".join(parts)
+            if len(joined) >= 2 and joined != word:
+                tokens.append(joined)
 
     # Generate CJK unigrams + bigrams so any Chinese phrase matches in FTS5
     for match in CJK_RUN_RE.finditer(text):
@@ -53,16 +62,35 @@ def build_search_tokens(text: str) -> str:
     return " ".join(tokens)
 
 
-def build_fts_query(raw_query: str) -> str:
-    """Convert a user search string into a safe FTS5 MATCH query."""
+def build_fts_query(raw_query: str, operator: str = "AND") -> str:
+    """Convert a user search string into a safe FTS5 MATCH query.
+
+    Splits technical hyphen/underscore/slash/dot tokens (`json_schema`, `z-index`,
+    `anti-bypass`, `write-once`) into sub-terms so FTS5 `unicode61` matches them cleanly.
+    """
     raw_query = (raw_query or "").strip()
     if not raw_query:
         return ""
+    op = "OR" if operator.upper() == "OR" else "AND"
     terms: List[str] = []
+
     for match in ASCII_WORD_RE.finditer(raw_query):
-        word = re.sub(r"[^a-z0-9]", "", match.group(0).lower())
-        if word:
-            terms.append(f'"{word}"*')
+        token = match.group(0).lower()
+        parts = [re.sub(r"[^a-z0-9]", "", p) for p in TECH_SEP_RE.split(token)]
+        parts = [p for p in parts if p]
+        if len(parts) > 1:
+            for p in parts:
+                if len(p) == 1:
+                    terms.append(f'"{p}"')
+                else:
+                    terms.append(f'"{p}"*')
+        elif len(parts) == 1:
+            p = parts[0]
+            if len(p) == 1:
+                terms.append(f'"{p}"')
+            else:
+                terms.append(f'"{p}"*')
+
     for match in CJK_RUN_RE.finditer(raw_query):
         run = match.group(0)
         if len(run) == 1:
@@ -70,16 +98,17 @@ def build_fts_query(raw_query: str) -> str:
         else:
             bigrams = [f'"{run[i : i + 2]}"' for i in range(len(run) - 1)]
             terms.extend(bigrams)
+
     if not terms:
         return ""
-    # Deduplicate preserving order
+
     seen = set()
-    uniq = []
+    uniq: List[str] = []
     for t in terms:
         if t not in seen:
             seen.add(t)
             uniq.append(t)
-    return " AND ".join(uniq[:12])
+    return f" {op} ".join(uniq[:16])
 
 
 SCHEMA_SQL = """
@@ -119,6 +148,8 @@ CREATE TABLE IF NOT EXISTS wiki_pages (
     tags_json TEXT DEFAULT '[]',
     status TEXT DEFAULT 'active',
     confidence TEXT DEFAULT 'high',
+    managed_by TEXT DEFAULT 'auto',
+    locked INTEGER DEFAULT 0,
     file_path TEXT NOT NULL,
     body_markdown TEXT NOT NULL,
     provenance_json TEXT DEFAULT '[]',
@@ -151,6 +182,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS wiki_fts USING fts5(
     tokenize='unicode61'
 );
 
+CREATE TABLE IF NOT EXISTS wiki_fts_map (
+    page_id TEXT PRIMARY KEY,
+    fts_rowid INTEGER NOT NULL
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS sources_fts USING fts5(
     source_id UNINDEXED,
     source_kind UNINDEXED,
@@ -158,6 +194,19 @@ CREATE VIRTUAL TABLE IF NOT EXISTS sources_fts USING fts5(
     summary,
     search_tokens,
     tokenize='unicode61'
+);
+
+CREATE TABLE IF NOT EXISTS sources_fts_map (
+    source_id TEXT PRIMARY KEY,
+    fts_rowid INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS llm_cache (
+    cache_key TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    prompt_hash TEXT NOT NULL,
+    response_text TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS ingest_runs (
@@ -185,39 +234,86 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 
 class WikiStore:
-    """SQLite + FTS5 persistence layer for sources, wiki pages, links, and audits."""
+    """SQLite + FTS5 persistence layer for sources, wiki pages, links, LLM cache, and audits."""
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _connect(self) -> sqlite3.Connection:
+        """Legacy helper for callers expecting a connection; prefer `_session()`."""
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.executescript(SCHEMA_SQL)
+            # Idempotent schema migrations for pre-existing databases
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(wiki_pages)").fetchall()}
+            if "managed_by" not in cols:
+                conn.execute("ALTER TABLE wiki_pages ADD COLUMN managed_by TEXT DEFAULT 'auto'")
+            if "locked" not in cols:
+                conn.execute("ALTER TABLE wiki_pages ADD COLUMN locked INTEGER DEFAULT 0")
+
+    # --- Internal O(log N) FTS5 deletion helpers ---
+
+    @staticmethod
+    def _delete_source_fts_conn(conn: sqlite3.Connection, source_id: str) -> None:
+        row = conn.execute(
+            "SELECT fts_rowid FROM sources_fts_map WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        if row is not None:
+            conn.execute("DELETE FROM sources_fts WHERE rowid = ?", (int(row["fts_rowid"]),))
+            conn.execute("DELETE FROM sources_fts_map WHERE source_id = ?", (source_id,))
+        else:
+            conn.execute("DELETE FROM sources_fts WHERE source_id = ?", (source_id,))
+
+    @staticmethod
+    def _delete_wiki_fts_conn(conn: sqlite3.Connection, page_id: str) -> None:
+        row = conn.execute(
+            "SELECT fts_rowid FROM wiki_fts_map WHERE page_id = ?", (page_id,)
+        ).fetchone()
+        if row is not None:
+            conn.execute("DELETE FROM wiki_fts WHERE rowid = ?", (int(row["fts_rowid"]),))
+            conn.execute("DELETE FROM wiki_fts_map WHERE page_id = ?", (page_id,))
+        else:
+            conn.execute("DELETE FROM wiki_fts WHERE page_id = ?", (page_id,))
 
     # --- Sources (Incremental Content-Hash Tracking) ---
 
     def get_source_hash(self, source_id: str) -> Optional[str]:
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT content_hash FROM sources WHERE source_id = ?", (source_id,)
             ).fetchone()
             return str(row["content_hash"]) if row else None
 
-    def upsert_source(self, record: Dict[str, Any]) -> str:
-        """Insert or update a sanitized source record.
-
-        Returns one of: 'inserted', 'updated', 'skipped'.
-        """
+    def _upsert_source_conn(self, conn: sqlite3.Connection, record: Dict[str, Any]) -> str:
         source_id = record["source_id"]
         new_hash = record["content_hash"]
-        existing_hash = self.get_source_hash(source_id)
+        row = conn.execute(
+            "SELECT content_hash FROM sources WHERE source_id = ?", (source_id,)
+        ).fetchone()
+        existing_hash = str(row["content_hash"]) if row else None
         if existing_hash == new_hash:
             return "skipped"
 
@@ -232,61 +328,76 @@ class WikiStore:
             f"{title}\n{summary}\n{' '.join(tags)}\n{body[:12000]}"
         )
 
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO sources (
-                    source_id, ingestor, source_kind, title, source_ref,
-                    published_at, updated_at, domain, tags_json, summary,
-                    body_markdown, metadata_json, content_hash,
-                    sanitized_redactions, redactions_json, last_ingested_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(source_id) DO UPDATE SET
-                    ingestor=excluded.ingestor,
-                    source_kind=excluded.source_kind,
-                    title=excluded.title,
-                    source_ref=excluded.source_ref,
-                    published_at=excluded.published_at,
-                    updated_at=excluded.updated_at,
-                    domain=excluded.domain,
-                    tags_json=excluded.tags_json,
-                    summary=excluded.summary,
-                    body_markdown=excluded.body_markdown,
-                    metadata_json=excluded.metadata_json,
-                    content_hash=excluded.content_hash,
-                    sanitized_redactions=excluded.sanitized_redactions,
-                    redactions_json=excluded.redactions_json,
-                    last_ingested_at=excluded.last_ingested_at
-                """,
-                (
-                    source_id,
-                    record.get("ingestor", "unknown"),
-                    record.get("source_kind", "document"),
-                    title,
-                    record.get("source_ref", ""),
-                    record.get("published_at", ""),
-                    record.get("updated_at", record.get("published_at", "")),
-                    record.get("domain", "general"),
-                    json.dumps(tags, ensure_ascii=False),
-                    summary,
-                    body,
-                    json.dumps(metadata, ensure_ascii=False),
-                    new_hash,
-                    int(record.get("sanitized_redactions", 0)),
-                    json.dumps(redactions_map, ensure_ascii=False),
-                    now,
-                ),
-            )
-            conn.execute("DELETE FROM sources_fts WHERE source_id = ?", (source_id,))
-            conn.execute(
-                """
-                INSERT INTO sources_fts (source_id, source_kind, title, summary, search_tokens)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (source_id, record.get("source_kind", "document"), title, summary, search_tokens),
-            )
-
+        conn.execute(
+            """
+            INSERT INTO sources (
+                source_id, ingestor, source_kind, title, source_ref,
+                published_at, updated_at, domain, tags_json, summary,
+                body_markdown, metadata_json, content_hash,
+                sanitized_redactions, redactions_json, last_ingested_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source_id) DO UPDATE SET
+                ingestor=excluded.ingestor,
+                source_kind=excluded.source_kind,
+                title=excluded.title,
+                source_ref=excluded.source_ref,
+                published_at=excluded.published_at,
+                updated_at=excluded.updated_at,
+                domain=excluded.domain,
+                tags_json=excluded.tags_json,
+                summary=excluded.summary,
+                body_markdown=excluded.body_markdown,
+                metadata_json=excluded.metadata_json,
+                content_hash=excluded.content_hash,
+                sanitized_redactions=excluded.sanitized_redactions,
+                redactions_json=excluded.redactions_json,
+                last_ingested_at=excluded.last_ingested_at
+            """,
+            (
+                source_id,
+                record.get("ingestor", "unknown"),
+                record.get("source_kind", "document"),
+                title,
+                record.get("source_ref", ""),
+                record.get("published_at", ""),
+                record.get("updated_at", record.get("published_at", "")),
+                record.get("domain", "general"),
+                json.dumps(tags, ensure_ascii=False),
+                summary,
+                body,
+                json.dumps(metadata, ensure_ascii=False),
+                new_hash,
+                int(record.get("sanitized_redactions", 0)),
+                json.dumps(redactions_map, ensure_ascii=False),
+                now,
+            ),
+        )
+        self._delete_source_fts_conn(conn, source_id)
+        cur = conn.execute(
+            """
+            INSERT INTO sources_fts (source_id, source_kind, title, summary, search_tokens)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (source_id, record.get("source_kind", "document"), title, summary, search_tokens),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO sources_fts_map (source_id, fts_rowid) VALUES (?, ?)",
+            (source_id, int(cur.lastrowid)),
+        )
         return "updated" if existing_hash is not None else "inserted"
+
+    def upsert_source(self, record: Dict[str, Any]) -> str:
+        """Insert or update a sanitized source record ('inserted', 'updated', 'skipped')."""
+        with self._session() as conn:
+            return self._upsert_source_conn(conn, record)
+
+    def upsert_sources_batch(self, records: Iterable[Dict[str, Any]]) -> List[str]:
+        """Batch-upsert sanitized source records inside a single SQLite transaction."""
+        statuses: List[str] = []
+        with self._session() as conn:
+            for rec in records:
+                statuses.append(self._upsert_source_conn(conn, rec))
+        return statuses
 
     def list_sources(
         self,
@@ -302,12 +413,12 @@ class WikiStore:
             sql += " AND source_kind = ?"
             params.append(source_kind)
         sql += " ORDER BY COALESCE(NULLIF(published_at, ''), updated_at, last_ingested_at) DESC, source_id ASC"
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [self._decode_source_row(r) for r in rows]
 
     def get_source(self, source_id: str) -> Optional[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT * FROM sources WHERE source_id = ?", (source_id,)
             ).fetchone()
@@ -341,7 +452,7 @@ class WikiStore:
     ) -> None:
         """Atomically replace compiled pages of specified types and refresh FTS5 & links."""
         types_list = list(page_types)
-        with self._connect() as conn:
+        with self._session() as conn:
             if types_list:
                 placeholders = ",".join("?" for _ in types_list)
                 old_ids = [
@@ -351,15 +462,34 @@ class WikiStore:
                         types_list,
                     ).fetchall()
                 ]
-                for pid in old_ids:
-                    conn.execute("DELETE FROM wiki_fts WHERE page_id = ?", (pid,))
-                    conn.execute("DELETE FROM wiki_links WHERE source_page_id = ?", (pid,))
+                if old_ids:
+                    id_placeholders = ",".join("?" for _ in old_ids)
+                    mapped_rows = conn.execute(
+                        f"SELECT page_id, fts_rowid FROM wiki_fts_map WHERE page_id IN ({id_placeholders})",
+                        old_ids,
+                    ).fetchall()
+                    mapped_ids = {r["page_id"] for r in mapped_rows}
+                    for r in mapped_rows:
+                        conn.execute("DELETE FROM wiki_fts WHERE rowid = ?", (int(r["fts_rowid"]),))
+                    conn.execute(
+                        f"DELETE FROM wiki_fts_map WHERE page_id IN ({id_placeholders})",
+                        old_ids,
+                    )
+                    # Fallback for legacy unmapped FTS rows only
+                    for pid in old_ids:
+                        if pid not in mapped_ids:
+                            conn.execute("DELETE FROM wiki_fts WHERE page_id = ?", (pid,))
+                    conn.execute(
+                        f"DELETE FROM wiki_links WHERE source_page_id IN ({id_placeholders})",
+                        old_ids,
+                    )
                 conn.execute(
                     f"DELETE FROM wiki_pages WHERE page_type IN ({placeholders})",
                     types_list,
                 )
 
             for p in pages:
+                self._delete_wiki_fts_conn(conn, p["page_id"])
                 self._insert_wiki_page_conn(conn, p)
 
             for lk in links:
@@ -379,9 +509,9 @@ class WikiStore:
     def upsert_wiki_page(
         self, page: Dict[str, Any], outgoing_links: Optional[List[Dict[str, Any]]] = None
     ) -> None:
-        """Upsert a single compiled wiki page (e.g. review, draft, checklist)."""
-        with self._connect() as conn:
-            conn.execute("DELETE FROM wiki_fts WHERE page_id = ?", (page["page_id"],))
+        """Upsert a single compiled wiki page (e.g. review, draft, checklist, edited notes)."""
+        with self._session() as conn:
+            self._delete_wiki_fts_conn(conn, page["page_id"])
             self._insert_wiki_page_conn(conn, page)
             if outgoing_links is not None:
                 conn.execute(
@@ -416,9 +546,9 @@ class WikiStore:
             """
             INSERT OR REPLACE INTO wiki_pages (
                 page_id, page_type, slug, title, description, domain,
-                tags_json, status, confidence, file_path, body_markdown,
+                tags_json, status, confidence, managed_by, locked, file_path, body_markdown,
                 provenance_json, links_json, sources_count, updated_at, last_verified
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 p["page_id"],
@@ -430,6 +560,8 @@ class WikiStore:
                 json.dumps(tags, ensure_ascii=False),
                 p.get("status", "active"),
                 p.get("confidence", "high"),
+                p.get("managed_by", "auto"),
+                1 if p.get("locked") else 0,
                 p["file_path"],
                 body,
                 json.dumps(provenance, ensure_ascii=False),
@@ -439,12 +571,16 @@ class WikiStore:
                 p.get("last_verified", utc_now_iso()[:10]),
             ),
         )
-        conn.execute(
+        cur = conn.execute(
             """
             INSERT INTO wiki_fts (page_id, page_type, title, description, tags_text, search_tokens)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (p["page_id"], p["page_type"], title, desc, tags_text, tokens),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO wiki_fts_map (page_id, fts_rowid) VALUES (?, ?)",
+            (p["page_id"], int(cur.lastrowid)),
         )
 
     def list_wiki_pages(
@@ -462,7 +598,7 @@ class WikiStore:
             sql += " AND domain = ?"
             params.append(domain)
         sql += " ORDER BY page_type ASC, sources_count DESC, updated_at DESC, page_id ASC"
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute(sql, params).fetchall()
         pages = [self._decode_page_row(r) for r in rows]
         if tag:
@@ -470,13 +606,19 @@ class WikiStore:
             pages = [p for p in pages if any(tl in t.lower() for t in p["tags"])]
         return pages
 
+    def list_wiki_links(self) -> List[Dict[str, Any]]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT source_page_id, target_page_id, relation, weight FROM wiki_links"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_wiki_page(self, page_id: str) -> Optional[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT * FROM wiki_pages WHERE page_id = ?", (page_id,)
             ).fetchone()
             if not row:
-                # Fallback lookup by bare slug
                 row = conn.execute(
                     "SELECT * FROM wiki_pages WHERE slug = ? LIMIT 1", (page_id,)
                 ).fetchone()
@@ -509,6 +651,7 @@ class WikiStore:
 
     @staticmethod
     def _decode_page_row(row: sqlite3.Row) -> Dict[str, Any]:
+        keys = row.keys()
         return {
             "page_id": row["page_id"],
             "page_type": row["page_type"],
@@ -519,6 +662,8 @@ class WikiStore:
             "tags": json.loads(row["tags_json"] or "[]"),
             "status": row["status"],
             "confidence": row["confidence"],
+            "managed_by": row["managed_by"] if "managed_by" in keys else "auto",
+            "locked": bool(row["locked"]) if "locked" in keys else False,
             "file_path": row["file_path"],
             "body_markdown": row["body_markdown"],
             "provenance": json.loads(row["provenance_json"] or "[]"),
@@ -528,7 +673,7 @@ class WikiStore:
             "last_verified": row["last_verified"],
         }
 
-    # --- Full-Text Search (SQLite FTS5) ---
+    # --- Full-Text Search (SQLite FTS5 with AND -> OR graceful fallback) ---
 
     def search(
         self,
@@ -537,56 +682,88 @@ class WikiStore:
         limit: int = 20,
         include_sources: bool = True,
     ) -> Dict[str, Any]:
-        """Millisecond SQLite FTS5 search over compiled Wiki pages (and optionally raw sources)."""
+        """Millisecond SQLite FTS5 search over compiled Wiki pages & sanitized sources."""
         q = (query or "").strip()
         if not q:
-            return {"query": q, "wiki_hits": [], "source_hits": []}
+            return {"query": q, "wiki_hits": [], "source_hits": [], "match_mode": "empty"}
 
-        fts_expr = build_fts_query(q)
+        fts_and = build_fts_query(q, operator="AND")
+        fts_or = build_fts_query(q, operator="OR")
         wiki_hits: List[Dict[str, Any]] = []
         source_hits: List[Dict[str, Any]] = []
+        match_mode = "fts_and"
 
-        with self._connect() as conn:
-            if fts_expr:
-                sql = """
-                    SELECT p.page_id, p.page_type, p.slug, p.title, p.description,
-                           p.domain, p.tags_json, p.status, p.confidence, p.sources_count,
-                           p.updated_at, p.body_markdown, bm25(wiki_fts) AS rank
-                    FROM wiki_fts
-                    JOIN wiki_pages p ON p.page_id = wiki_fts.page_id
-                    WHERE wiki_fts MATCH ?
-                """
-                params: List[Any] = [fts_expr]
-                if page_type:
-                    sql += " AND p.page_type = ?"
-                    params.append(page_type)
-                sql += " ORDER BY rank ASC LIMIT ?"
-                params.append(limit)
-                try:
-                    rows = conn.execute(sql, params).fetchall()
-                except sqlite3.OperationalError:
-                    rows = []
-                for r in rows:
-                    wiki_hits.append(
-                        {
-                            "page_id": r["page_id"],
-                            "page_type": r["page_type"],
-                            "slug": r["slug"],
-                            "title": r["title"],
-                            "description": r["description"],
-                            "domain": r["domain"],
-                            "tags": json.loads(r["tags_json"] or "[]"),
-                            "status": r["status"],
-                            "confidence": r["confidence"],
-                            "sources_count": r["sources_count"],
-                            "updated_at": r["updated_at"],
-                            "score": round(-float(r["rank"]), 4),
-                            "snippet": _make_snippet(r["body_markdown"], q, r["description"]),
-                        }
-                    )
+        def _query_wiki_fts(conn: sqlite3.Connection, expr: str) -> List[sqlite3.Row]:
+            if not expr:
+                return []
+            sql = """
+                SELECT p.page_id, p.page_type, p.slug, p.title, p.description,
+                       p.domain, p.tags_json, p.status, p.confidence, p.sources_count,
+                       p.updated_at, p.body_markdown, bm25(wiki_fts) AS rank
+                FROM wiki_fts
+                JOIN wiki_pages p ON p.page_id = wiki_fts.page_id
+                WHERE wiki_fts MATCH ?
+            """
+            params: List[Any] = [expr]
+            if page_type:
+                sql += " AND p.page_type = ?"
+                params.append(page_type)
+            sql += " ORDER BY rank ASC LIMIT ?"
+            params.append(limit)
+            try:
+                return conn.execute(sql, params).fetchall()
+            except sqlite3.OperationalError:
+                return []
 
-            # Fallback LIKE search if FTS returned empty (e.g., symbolic token like "[[...]]")
+        def _query_sources_fts(conn: sqlite3.Connection, expr: str) -> List[sqlite3.Row]:
+            if not expr:
+                return []
+            try:
+                return conn.execute(
+                    """
+                    SELECT s.source_id, s.source_kind, s.ingestor, s.title, s.summary,
+                           s.published_at, s.domain, s.tags_json, s.body_markdown,
+                           bm25(sources_fts) AS rank
+                    FROM sources_fts
+                    JOIN sources s ON s.source_id = sources_fts.source_id
+                    WHERE sources_fts MATCH ?
+                    ORDER BY rank ASC
+                    LIMIT ?
+                    """,
+                    (expr, min(limit, 12)),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                return []
+
+        with self._session() as conn:
+            rows = _query_wiki_fts(conn, fts_and)
+            if not rows and fts_or and fts_or != fts_and:
+                rows = _query_wiki_fts(conn, fts_or)
+                if rows:
+                    match_mode = "fts_or_fallback"
+
+            for r in rows:
+                wiki_hits.append(
+                    {
+                        "page_id": r["page_id"],
+                        "page_type": r["page_type"],
+                        "slug": r["slug"],
+                        "title": r["title"],
+                        "description": r["description"],
+                        "domain": r["domain"],
+                        "tags": json.loads(r["tags_json"] or "[]"),
+                        "status": r["status"],
+                        "confidence": r["confidence"],
+                        "sources_count": r["sources_count"],
+                        "updated_at": r["updated_at"],
+                        "score": round(-float(r["rank"]), 4),
+                        "snippet": _make_snippet(r["body_markdown"], q, r["description"]),
+                    }
+                )
+
+            # Fallback LIKE search if FTS returned empty (e.g., pure punctuation/wikilink syntax)
             if not wiki_hits:
+                match_mode = "like_fallback"
                 like_param = f"%{q}%"
                 sql = """
                     SELECT page_id, page_type, slug, title, description, domain,
@@ -619,23 +796,10 @@ class WikiStore:
                         }
                     )
 
-            if include_sources and fts_expr:
-                try:
-                    s_rows = conn.execute(
-                        """
-                        SELECT s.source_id, s.source_kind, s.ingestor, s.title, s.summary,
-                               s.published_at, s.domain, s.tags_json, s.body_markdown,
-                               bm25(sources_fts) AS rank
-                        FROM sources_fts
-                        JOIN sources s ON s.source_id = sources_fts.source_id
-                        WHERE sources_fts MATCH ?
-                        ORDER BY rank ASC
-                        LIMIT ?
-                        """,
-                        (fts_expr, min(limit, 10)),
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    s_rows = []
+            if include_sources:
+                s_rows = _query_sources_fts(conn, fts_and)
+                if not s_rows and fts_or and fts_or != fts_and:
+                    s_rows = _query_sources_fts(conn, fts_or)
                 for r in s_rows:
                     source_hits.append(
                         {
@@ -651,7 +815,33 @@ class WikiStore:
                         }
                     )
 
-        return {"query": q, "wiki_hits": wiki_hits, "source_hits": source_hits}
+        return {
+            "query": q,
+            "match_mode": match_mode,
+            "wiki_hits": wiki_hits,
+            "source_hits": source_hits,
+        }
+
+    # --- LLM Response Cache ---
+
+    def get_llm_cache(self, cache_key: str) -> Optional[str]:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT response_text FROM llm_cache WHERE cache_key = ?", (cache_key,)
+            ).fetchone()
+            return str(row["response_text"]) if row else None
+
+    def set_llm_cache(
+        self, cache_key: str, model: str, prompt_hash: str, response_text: str
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO llm_cache (cache_key, model, prompt_hash, response_text, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (cache_key, model, prompt_hash, response_text, utc_now_iso()),
+            )
 
     # --- Run Logs & Audit Trail ---
 
@@ -668,7 +858,7 @@ class WikiStore:
         started_at: Optional[str] = None,
     ) -> int:
         now = utc_now_iso()
-        with self._connect() as conn:
+        with self._session() as conn:
             cur = conn.execute(
                 """
                 INSERT INTO ingest_runs (
@@ -695,14 +885,14 @@ class WikiStore:
     def add_audit_log(
         self, event_type: str, summary: str, payload: Optional[Dict[str, Any]] = None
     ) -> None:
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 "INSERT INTO audit_logs (created_at, event_type, summary, payload_json) VALUES (?, ?, ?, ?)",
                 (utc_now_iso(), event_type, summary, json.dumps(payload or {}, ensure_ascii=False)),
             )
 
     def list_runs(self, limit: int = 30) -> List[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute(
                 "SELECT * FROM ingest_runs ORDER BY run_id DESC LIMIT ?", (limit,)
             ).fetchall()
@@ -726,7 +916,7 @@ class WikiStore:
         return out
 
     def list_audit_logs(self, limit: int = 50) -> List[Dict[str, Any]]:
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute(
                 "SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
@@ -742,7 +932,7 @@ class WikiStore:
         ]
 
     def get_stats(self) -> Dict[str, Any]:
-        with self._connect() as conn:
+        with self._session() as conn:
             src_total = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
             src_by_ingestor = {
                 r[0]: r[1]
@@ -798,20 +988,22 @@ class WikiStore:
 def _make_snippet(body: str, query: str, fallback: str = "", radius: int = 100) -> str:
     """Extract a clean snippet centered around the first match of query terms."""
     clean = re.sub(r"^---[\s\S]*?---\s*", "", body or "")
+    clean = re.sub(r"<!--[\s\S]*?-->", " ", clean)
+    clean = re.sub(r"[#>*`]+", " ", clean)
     clean = re.sub(r"\s+", " ", clean).strip()
     if not clean:
-        return fallback
-    q_low = query.lower()
-    idx = clean.lower().find(q_low)
-    if idx < 0:
-        for tok in re.split(r"\s+", query):
-            if tok and clean.lower().find(tok.lower()) >= 0:
-                idx = clean.lower().find(tok.lower())
-                break
-    if idx < 0:
-        return (fallback or clean)[: radius * 2]
-    start = max(0, idx - radius // 2)
-    end = min(len(clean), idx + radius + len(query))
-    prefix = "..." if start > 0 else ""
-    suffix = "..." if end < len(clean) else ""
+        return fallback[:180]
+    low = clean.lower()
+    parts = [p for p in re.split(r"[\s\-_/.]+", (query or "").lower()) if p]
+    pos = -1
+    for p in parts:
+        pos = low.find(p)
+        if pos != -1:
+            break
+    if pos == -1:
+        return (fallback or clean)[:180]
+    start = max(0, pos - radius // 2)
+    end = min(len(clean), pos + radius + len(query))
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(clean) else ""
     return f"{prefix}{clean[start:end].strip()}{suffix}"

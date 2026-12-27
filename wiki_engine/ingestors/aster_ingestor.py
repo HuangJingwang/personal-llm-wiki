@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
+from ..sanitizer import SanitizeResult
 from .base import BaseIngestor, IngestStats
 
 
@@ -27,6 +28,7 @@ class AsterIngestor(BaseIngestor):
             stats.warnings.append("Aster content JSON is not a list")
             return stats
 
+        prepared: List[Tuple[Dict[str, Any], SanitizeResult]] = []
         for item in entries:
             if not isinstance(item, dict):
                 continue
@@ -62,18 +64,20 @@ class AsterIngestor(BaseIngestor):
             if isinstance(item.get("project"), dict):
                 metadata["project"] = item["project"]
 
-            self.save_sanitized_record(
-                source_id=f"aster:{slug}",
-                source_kind=source_kind,
-                title=title,
-                source_ref=f"aster/{item_type}/{slug}",
-                published_at=published_at,
-                updated_at=updated_at,
-                tags=tags,
-                summary=summary,
-                body_markdown=body,
-                metadata=metadata,
-                stats=stats,
+            prepared.append(
+                self.prepare_sanitized_record(
+                    source_id=f"aster:{slug}",
+                    source_kind=source_kind,
+                    title=title,
+                    source_ref=f"aster/{item_type}/{slug}",
+                    published_at=published_at,
+                    updated_at=updated_at,
+                    tags=tags,
+                    summary=summary,
+                    body_markdown=body,
+                    metadata=metadata,
+                )
             )
 
+        self.flush_prepared_records(prepared, stats)
         return stats

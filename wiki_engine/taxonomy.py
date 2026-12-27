@@ -1,15 +1,17 @@
-"""Bilingual engineering ontology & structural extractors for local distillation.
+"""Bilingual engineering ontology, dynamic candidate discovery, & structural extractors.
 
 Every Concept, Pattern, and Personal ADR definition acts as a semantic anchor
 for deterministic local distillation; cards are ONLY emitted when grounded by
-real ingested sources, and dynamic discovery can promote new recurring topics.
+real ingested sources, and recurring uncovered topics are dynamically promoted
+to `status: draft` candidate Concept cards.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 
 DOMAIN_LABELS: Dict[str, str] = {
@@ -32,6 +34,7 @@ class ConceptSpec:
     keywords: Tuple[str, ...]
     tags: Tuple[str, ...] = ()
     related_concepts: Tuple[str, ...] = ()
+    is_dynamic: bool = False
 
 
 @dataclass(frozen=True)
@@ -208,7 +211,7 @@ CONCEPT_SPECS: Tuple[ConceptSpec, ...] = (
         title="研发安全边界与敏感信息脱敏治理",
         domain="security-auth",
         description="录制试调禁止落盘明文 Token/Cookie、Webhook 真实签发与轮换验证，以及个人知识库脱离企业内网的强脱敏红线。",
-        keywords=("token", "cookie", "脱敏", "webhook", "secret", "明文", "轮换", "安全"),
+        keywords=("token", "cookie", "脱敏治理", "敏感信息脱敏", "webhook", "secret", "明文", "轮换", "安全防线"),
         tags=("安全", "脱敏", "Webhook", "隐私边界"),
         related_concepts=("openfga-and-rebac-auth", "e2e-and-contract-testing", "rag-and-okf-wiki"),
     ),
@@ -430,7 +433,7 @@ PATTERN_SPECS: Tuple[PatternSpec, ...] = (
         pattern_kind="anti-pattern",
         severity="critical",
         description="录制/回放工具严禁将明文 Token、Cookie 写入磁盘或日志；排查多副本服务指标时须核实覆盖全部副本，避免局部监控盲区。",
-        keywords=("明文", "token", "cookie", "prometheus", "replicas", "副本", "webhook", "脱敏"),
+        keywords=("明文", "token", "cookie", "prometheus", "replicas", "副本", "webhook", "脱敏治理"),
         scenario="开发调试面板录制 HTTP 流程，或在预发/生产多副本环境中查看 Prometheus 监控指标与 Webhook 投递状态。",
         root_cause="把运行态鉴权头直接存入本地配置或经验包极易导致凭证泄露；排查指标时只看单实例或缺失副本聚合会把局部 OOM/超时掩盖掉。",
         solution_points=(
@@ -579,22 +582,92 @@ DECISION_SPECS: Tuple[DecisionSpec, ...] = (
 )
 
 
-# --- Markdown Structural Extraction Helpers ---
+# --- Noise Filtering & Markdown Structural Extraction Helpers ---
 
 HEADING_RE = re.compile(r"^#{2,3}\s+(.+)$", re.MULTILINE)
 TRADEOFF_RE = re.compile(
     r"([^。！？\n]{10,140}(?:取舍|代价|痛点|边界|缺点|难点|禁止|必须|防止|避免|前提|局限)[^。！？\n]{4,120}[。！？]?)"
 )
+COMMIT_COUNT_SUFFIX_RE = re.compile(r"（\d+\s*次提交）\s*$")
+BARE_LEADING_NUM_RE = re.compile(r"^(?:\d+(?:\.\d+)*[\.、):：]\s*|[一二三四五六七八九十]+[、.．]\s*)")
+RAW_COMMIT_LINE_RE = re.compile(
+    r"^(?:\d{4}-\d{2}-\d{2}\s+)?(?:\[[^\]]+\]\s*)?(?:feat|fix|chore|refactor|perf|test|docs|ci|build|style)(?:\([^)]+\))?!?:",
+    re.IGNORECASE,
+)
+AUTO_CMD_NOISE_TITLE_RE = re.compile(r"^\s*\[自愈沉淀\]\s*\[CONTRACT-CHECK\]", re.IGNORECASE)
+AUTO_CMD_NOISE_BODY_RE = re.compile(
+    r"^\s*回归验证命令\s*[:：]\s*(?:\./node_modules/\.bin/|npx\s+|npm\s+run\s+|node\s+scripts/)",
+    re.IGNORECASE,
+)
+
+META_HEADINGS_SKIP = frozenset(
+    {
+        "参考资料",
+        "背景",
+        "总结",
+        "结语",
+        "目录",
+        "前言",
+        "引言",
+        "关于本指南",
+        "先看视频",
+        "问题现象",
+        "关键实践与取舍",
+        "值得写成博客的切入点",
+        "代表性演进记录（仅脱敏主题）",
+        "代表性演进记录",
+        "常见问题与漏检模式 (miss pattern)",
+        "必查防线与解法要点 (must check)",
+        "脱敏实践背景 (evidence)",
+        "实践背景 (evidence)",
+        "来源溯源 (provenance)",
+        "双向关联网络",
+        "核心定义与边界",
+        "核心机制与知识骨架",
+        "实践边界与关键取舍",
+        "个人认知与实践演进时间线",
+    }
+)
 
 
-def extract_key_headings(markdown: str, limit: int = 8) -> List[str]:
-    """Extract informative H2/H3 section headings from a markdown body."""
-    skip = {"参考资料", "背景", "总结", "结语", "目录", "常见问题与漏检模式 (miss pattern)", "必查防线与解法要点 (must check)", "脱敏实践背景 (evidence)"}
+def is_knowledge_source(source: Dict[str, Any]) -> bool:
+    """Return True if source participates in knowledge cards & blog scoring.
+
+    `git_theme_7d` and `git_theme_30d` are kept exclusively for weekly review
+    window statistics; only `git_theme_cluster` participates in knowledge cards
+    and blog ideas to eliminate 3x duplicate commit/source inflation.
+    """
+    return source.get("source_kind") not in ("git_theme_7d", "git_theme_30d")
+
+
+def is_auto_command_noise(source: Dict[str, Any]) -> bool:
+    """Detect repetitive auto-healed shell-command entries (`[自愈沉淀] [CONTRACT-CHECK]`)."""
+    title = (source.get("title") or "").strip()
+    if AUTO_CMD_NOISE_TITLE_RE.match(title):
+        return True
+    meta = source.get("metadata") or {}
+    must = str(meta.get("must_check") or "").strip()
+    if must and AUTO_CMD_NOISE_BODY_RE.match(must) and len(must) < 240:
+        return True
+    return False
+
+
+def extract_key_headings(markdown: str, limit: int = 8, source_kind: str = "") -> List[str]:
+    """Extract informative H2/H3 section headings while filtering meta-headings and noise."""
+    if source_kind.startswith("git_theme"):
+        return []
     out: List[str] = []
     for m in HEADING_RE.finditer(markdown or ""):
-        h = re.sub(r"[`*_\[\]]+", "", m.group(1)).strip()
-        h = re.sub(r"^\d+(\.\d+)*\.?\s*", "", h).strip()
-        if not h or h.lower() in skip or len(h) < 4:
+        raw_h = m.group(1).strip()
+        if "|" in raw_h or "---" in raw_h:
+            continue
+        h = re.sub(r"[`*_\[\]]+", "", raw_h).strip()
+        h = BARE_LEADING_NUM_RE.sub("", h).strip()
+        if not h or len(h) < 4:
+            continue
+        if h.lower() in META_HEADINGS_SKIP:
+            continue
+        if COMMIT_COUNT_SUFFIX_RE.search(h) or RAW_COMMIT_LINE_RE.match(h):
             continue
         if h not in out:
             out.append(h)
@@ -603,16 +676,29 @@ def extract_key_headings(markdown: str, limit: int = 8) -> List[str]:
     return out
 
 
-def extract_tradeoff_sentences(markdown: str, limit: int = 4) -> List[str]:
-    """Extract concise trade-off / constraint / guardrail insights from real text."""
+def extract_tradeoff_sentences(markdown: str, limit: int = 4, source_kind: str = "") -> List[str]:
+    """Extract concise trade-off / constraint insights, filtering git commits, numbers, and tables."""
+    if source_kind.startswith("git_theme"):
+        return []
     clean = re.sub(r"```[\s\S]*?```", "", markdown or "")
     clean = re.sub(r"!\[[^\]]*\]\([^\)]*\)", "", clean)
     clean = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", clean)
+    # Remove markdown table lines completely so table fragments never leak into insights
+    non_table_lines = [
+        ln for ln in clean.splitlines() if not (ln.strip().startswith("|") and "|" in ln.strip()[1:])
+    ]
+    clean = "\n".join(non_table_lines)
     clean = re.sub(r"[#*>|`]", "", clean)
+
     out: List[str] = []
     for m in TRADEOFF_RE.finditer(clean):
         sent = re.sub(r"\s+", " ", m.group(1)).strip(" -•:：")
+        sent = BARE_LEADING_NUM_RE.sub("", sent).strip()
         if len(sent) < 18 or len(sent) > 170:
+            continue
+        if RAW_COMMIT_LINE_RE.match(sent) or re.match(r"^\d{4}-\d{2}-\d{2}\b", sent):
+            continue
+        if "|" in sent or "---" in sent:
             continue
         if sent not in out:
             out.append(sent)
@@ -624,18 +710,24 @@ def extract_tradeoff_sentences(markdown: str, limit: int = 4) -> List[str]:
 _ASCII_ONLY_RE = re.compile(r"^[a-z0-9_./+-]+$")
 
 
-def _keyword_present(text: str, kw_lower: str) -> bool:
+def keyword_present(text: str, kw_lower: str) -> bool:
     """Match ASCII keywords with word boundaries to avoid collisions like 'rag' in 'coverage'."""
     if not text or not kw_lower:
         return False
-    if _ASCII_ONLY_RE.match(kw_lower) and len(kw_lower) <= 5:
+    if _ASCII_ONLY_RE.match(kw_lower):
         return re.search(rf"(?<![a-z0-9]){re.escape(kw_lower)}(?![a-z0-9])", text) is not None
     return kw_lower in text
 
 
 def match_score(source: Dict[str, Any], keywords: Tuple[str, ...]) -> int:
-    """Score how strongly a sanitized source supports a concept/pattern/decision."""
+    """Score how strongly a sanitized source supports a concept/pattern/decision/topic.
+
+    Incorporates `source_id`, `metadata.slug`, `title`, `tags`, `summary`, and body head.
+    """
     title = (source.get("title") or "").lower()
+    source_id = (source.get("source_id") or "").lower()
+    meta = source.get("metadata") or {}
+    slug = str(meta.get("slug") or meta.get("theme_slug") or "").lower()
     tags = " ".join(source.get("tags") or []).lower()
     summary = (source.get("summary") or "").lower()
     body_head = (source.get("body_markdown") or "")[:4000].lower()
@@ -645,12 +737,218 @@ def match_score(source: Dict[str, Any], keywords: Tuple[str, ...]) -> int:
         k = kw.lower()
         if not k:
             continue
-        if _keyword_present(title, k):
+        if keyword_present(title, k):
             score += 6
-        if _keyword_present(tags, k):
+        if (slug and keyword_present(slug, k)) or (source_id and keyword_present(source_id, k)):
             score += 5
-        if _keyword_present(summary, k):
+        if keyword_present(tags, k):
+            score += 5
+        if keyword_present(summary, k):
             score += 3
-        if len(k) >= 3 and _keyword_present(body_head, k):
+        if len(k) >= 3 and keyword_present(body_head, k):
             score += 1
     return score
+
+
+# --- Dynamic Candidate Concept Discovery ---
+
+GENERIC_IGNORED_TAGS = frozenset(
+    {
+        "post",
+        "posts",
+        "project",
+        "projects",
+        "note",
+        "notes",
+        "inbox-note",
+        "inbox-reflection",
+        "git-cluster",
+        "git-theme",
+        "30d",
+        "7d",
+        "general",
+        "general-engineering",
+        "engineering-lesson",
+        "ops-triage",
+        "api-boundary",
+        "data-fidelity",
+        "overlay-lifecycle",
+        "ui-layout",
+        "selector-scope",
+        "high",
+        "critical",
+        "medium",
+        "low",
+        "all",
+        "技术",
+        "总结",
+        "复盘",
+        "随笔",
+        "博客",
+        "原创",
+        "翻译",
+        "译文",
+        "专栏",
+        "实践",
+        "工程实践",
+        "ai-agent",
+        "backend-distributed",
+        "testing-qa",
+        "frontend-ui",
+        "security-auth",
+        "knowledge-architecture",
+        "personal-blog-aster",
+        "ai-meeting-assistant",
+        "perf-contract-suite",
+        "qq-companion-bot",
+        "template-center",
+        "meeting",
+        "juejin archive",
+        "project archive",
+        "后端",
+        "前端",
+        "阅读",
+        "个人项目",
+        "人工智能",
+        "资讯",
+        "产品",
+        "设计",
+        "开源框架",
+        "工程效率",
+        "apply",
+    }
+)
+
+
+def _slugify_candidate(label: str) -> str:
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", label.strip().lower()).strip("-")
+    if ascii_part and len(ascii_part) >= 2:
+        return ascii_part[:48]
+    cjk_part = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "-", label.strip().lower()).strip("-")
+    return f"topic-{cjk_part[:36]}" if cjk_part else "topic-candidate"
+
+
+def discover_dynamic_concepts(
+    sources: List[Dict[str, Any]],
+    covered_source_ids: Set[str],
+    existing_specs: Iterable[ConceptSpec] = CONCEPT_SPECS,
+    max_candidates: int = 5,
+) -> List[Tuple[ConceptSpec, List[Dict[str, Any]]]]:
+    """Discover recurring uncovered themes from tags, inbox notes, and git clusters.
+
+    Promotes topics appearing in >= 2 distinct uncovered/lightly-covered sources
+    (or an uncovered git_theme_cluster with >= 5 commits) into `status: draft`
+    candidate Concept cards.
+    """
+    existing_slugs = {s.slug for s in existing_specs}
+    existing_kw_pool: Set[str] = set()
+    for s in existing_specs:
+        existing_kw_pool.add(s.slug.lower())
+        for kw in s.keywords:
+            existing_kw_pool.add(kw.lower())
+        for tg in s.tags:
+            existing_kw_pool.add(tg.lower())
+
+    # Group non-noise knowledge sources that aren't strongly covered by curated concepts
+    uncovered = [
+        s
+        for s in sources
+        if is_knowledge_source(s)
+        and not is_auto_command_noise(s)
+        and s["source_id"] not in covered_source_ids
+    ]
+    if not uncovered:
+        return []
+
+    tag_buckets: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    tag_display: Dict[str, str] = {}
+
+    for src in uncovered:
+        seen_norm: Set[str] = set()
+        for raw_tag in src.get("tags") or []:
+            t = str(raw_tag).strip()
+            low = t.lower()
+            if len(t) < 2 or low in GENERIC_IGNORED_TAGS or low in existing_kw_pool:
+                continue
+            if any(low == ek or (len(low) >= 4 and low in ek) for ek in existing_kw_pool):
+                continue
+            if low not in seen_norm:
+                seen_norm.add(low)
+                tag_buckets[low].append(src)
+                tag_display.setdefault(low, t)
+
+    candidates: List[Tuple[ConceptSpec, List[Dict[str, Any]]]] = []
+    used_slugs = set(existing_slugs)
+
+    # 1. Promote recurring tags with >= 2 distinct uncovered sources
+    ranked_tags = sorted(
+        ((k, v) for k, v in tag_buckets.items() if len(v) >= 2),
+        key=lambda kv: (-len(kv[1]), kv[0]),
+    )
+    for norm_tag, matched in ranked_tags:
+        if len(candidates) >= max_candidates:
+            break
+        display = tag_display[norm_tag]
+        slug = _slugify_candidate(display)
+        if slug in used_slugs:
+            continue
+        used_slugs.add(slug)
+        dom_counts = Counter(s.get("domain") or "general-engineering" for s in matched)
+        domain = dom_counts.most_common(1)[0][0]
+        if domain not in DOMAIN_LABELS:
+            domain = "general-engineering"
+        # Pick neighbor curated concepts from the same domain to avoid orphan nodes
+        related = tuple(
+            s.slug for s in existing_specs if s.domain == domain
+        )[:2] or ("rag-and-okf-wiki",)
+
+        spec = ConceptSpec(
+            slug=slug,
+            title=f"候选概念：{display}",
+            domain=domain,
+            description=(
+                f"由动态候选发现引擎从 {len(matched)} 份尚未归类的原始来源中自动聚合的主题「{display}」，"
+                "建议人工审阅后补充定义或合并至既有概念卡片。"
+            ),
+            keywords=(display, norm_tag),
+            tags=(display, "candidate-concept", domain),
+            related_concepts=related,
+            is_dynamic=True,
+        )
+        candidates.append((spec, matched))
+
+    # 2. Promote uncovered high-frequency git_theme_cluster (>= 5 commits in 30d)
+    for src in uncovered:
+        if len(candidates) >= max_candidates:
+            break
+        if src.get("source_kind") != "git_theme_cluster":
+            continue
+        meta = src.get("metadata") or {}
+        if int(meta.get("commits_30d", 0)) < 5:
+            continue
+        tslug = str(meta.get("theme_slug") or "").strip()
+        tlabel = str(meta.get("theme_label") or src["title"]).strip()
+        if not tslug or tslug == "general-engineering-iteration":
+            continue
+        slug = _slugify_candidate(tslug)
+        if slug in used_slugs:
+            continue
+        used_slugs.add(slug)
+        domain = src.get("domain") if src.get("domain") in DOMAIN_LABELS else "general-engineering"
+        related = tuple(s.slug for s in existing_specs if s.domain == domain)[:2] or ("rag-and-okf-wiki",)
+        spec = ConceptSpec(
+            slug=slug,
+            title=f"候选概念：{tlabel}",
+            domain=domain,
+            description=(
+                f"近 30 天跨仓库高频工程主题（{meta.get('commits_30d', 0)} 次提交）自动晋升的候选概念卡，"
+                "建议沉淀核心机制与边界后转为正式 Concept。"
+            ),
+            keywords=(tslug, tlabel),
+            tags=(tlabel, "candidate-concept", "git-cluster"),
+            related_concepts=related,
+            is_dynamic=True,
+        )
+        candidates.append((spec, [src]))
+
+    return candidates

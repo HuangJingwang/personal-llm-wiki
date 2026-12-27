@@ -8,11 +8,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..frontmatter import parse_frontmatter
 from ..sanitizer import Sanitizer, SanitizeResult, is_forbidden_path
 from ..store import WikiStore
-
-
-FRONTMATTER_RE = re.compile(r"^---\s*\n([\s\S]*?)\n---\s*\n?", re.MULTILINE)
+from ..taxonomy import DOMAIN_LABELS, keyword_present
 
 
 def sha256_text(text: str) -> str:
@@ -20,125 +19,255 @@ def sha256_text(text: str) -> str:
 
 
 def parse_simple_frontmatter(markdown_text: str) -> Tuple[Dict[str, Any], str]:
-    """Parse simple YAML-like frontmatter using Python stdlib only."""
-    m = FRONTMATTER_RE.match(markdown_text)
-    if not m:
-        return {}, markdown_text
-
-    raw_yaml = m.group(1)
-    body = markdown_text[m.end() :]
-    meta: Dict[str, Any] = {}
-
-    for line in raw_yaml.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or ":" not in stripped:
-            continue
-        key, val = stripped.split(":", 1)
-        key = key.strip()
-        val = val.strip()
-        if val.startswith("[") and val.endswith("]"):
-            inner = val[1:-1].strip()
-            items = [x.strip().strip("'\"") for x in inner.split(",") if x.strip()] if inner else []
-            meta[key] = items
-        else:
-            meta[key] = val.strip("'\"")
-    return meta, body
+    """Parse YAML frontmatter using Python stdlib only."""
+    return parse_frontmatter(markdown_text)
 
 
-def infer_domain(text: str, tags: Optional[List[str]] = None) -> str:
-    """Classify a document into a portable engineering domain."""
-    combined = f"{text[:3000]} {' '.join(tags or [])}".lower()
-    checks = [
-        (
-            "knowledge-architecture",
-            ["okf", "llm wiki", "graphrag", "lightrag", "pageindex", "rag", "知识图谱", "知识库", "graphiti"],
-        ),
-        (
-            "ai-agent",
-            [
-                "voice agent",
-                "voice ai",
-                "pipecat",
-                "livekit",
-                "mina",
-                "litellm",
-                "json_schema",
-                "grounding",
-                "evals",
-                "grader",
-                "replayer",
-                "大模型",
-                "视频采集",
-                "多模态",
-                "前后台分离",
-                "会议助手",
-                "agent",
-                "llm",
-                "transformer",
-                "deepseek",
-            ],
-        ),
-        (
-            "testing-qa",
-            [
-                "webdriver",
-                "playwright",
-                "k6",
-                "e2e",
-                "jest",
-                "anti-bypass",
-                "keep-test-data",
-                "overlay",
-                "z-index",
-                "elementfrompoint",
-                "自动化测试",
-                "契约",
-                "浮层",
-                "压测",
-                "qa",
-            ],
-        ),
-        (
-            "frontend-ui",
-            ["angular", "next.js", "nz-submenu", "dropdown", "modal", "css", "sidebar", "ui", "前端", "弹窗", "组件"],
-        ),
-        (
-            "security-auth",
-            ["openfga", "rebac", "opa", "权限", "webhook", "token", "cookie", "安全", "脱敏", "鉴权"],
-        ),
-        (
-            "backend-distributed",
-            [
-                "websocket",
-                "pulsar",
-                "bookkeeper",
-                "disruptor",
-                "redisson",
-                "temporal",
-                "haproxy",
-                "elasticsearch",
-                "jooq",
-                "mongodb",
-                "zgc",
-                "jvm",
-                "java",
-                "jdk",
-                "虚拟线程",
-                "事务",
-                "死锁",
-                "并发",
-                "消息队列",
-                "eventbus",
-                "lexorank",
-                "prometheus",
-                "micronaut",
-            ],
-        ),
-    ]
-    for domain, keywords in checks:
-        if any(kw in combined for kw in keywords):
-            return domain
-    return "general-engineering"
+EXPLICIT_DOMAIN_ALIASES: Dict[str, str] = {
+    "ai-agent": "ai-agent",
+    "ai": "ai-agent",
+    "agent": "ai-agent",
+    "llm": "ai-agent",
+    "multimodal": "ai-agent",
+    "voice": "ai-agent",
+    "knowledge-architecture": "knowledge-architecture",
+    "knowledge": "knowledge-architecture",
+    "okf": "knowledge-architecture",
+    "rag": "knowledge-architecture",
+    "backend-distributed": "backend-distributed",
+    "backend": "backend-distributed",
+    "distributed": "backend-distributed",
+    "database": "backend-distributed",
+    "testing-qa": "testing-qa",
+    "testing": "testing-qa",
+    "qa": "testing-qa",
+    "evals": "testing-qa",
+    "frontend-ui": "frontend-ui",
+    "frontend": "frontend-ui",
+    "ui": "frontend-ui",
+    "security-auth": "security-auth",
+    "security": "security-auth",
+    "auth": "security-auth",
+    "general-engineering": "general-engineering",
+}
+
+DOMAIN_KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "knowledge-architecture": (
+        "okf",
+        "llm wiki",
+        "graphrag",
+        "lightrag",
+        "pageindex",
+        "graphiti",
+        "rag",
+        "知识图谱",
+        "知识库",
+        "知识架构",
+        "双向链接",
+        "wikilink",
+        "provenance",
+    ),
+    "ai-agent": (
+        "voice agent",
+        "voice ai",
+        "pipecat",
+        "livekit",
+        "mina",
+        "litellm",
+        "json_schema",
+        "invalid_json",
+        "grounding",
+        "大模型",
+        "视频采集",
+        "共享屏幕",
+        "scroll settle",
+        "多模态",
+        "前后台分离",
+        "会议助手",
+        "agent",
+        "llm",
+        "transformer",
+        "deepseek",
+        "prompt",
+        "vlm",
+        "tts",
+        "asr",
+        "语音模型",
+        "记忆管理",
+        "长期记忆",
+    ),
+    "testing-qa": (
+        "webdriver",
+        "playwright",
+        "k6",
+        "e2e",
+        "jest",
+        "anti-bypass",
+        "keep-test-data",
+        "round-trip",
+        "evals",
+        "grader",
+        "judge",
+        "replayer",
+        "自动化测试",
+        "契约单测",
+        "契约测试",
+        "压测",
+        "qa",
+        "测试用户",
+        "apifox",
+        "自愈沉淀",
+        "runner",
+    ),
+    "frontend-ui": (
+        "angular",
+        "next.js",
+        "react",
+        "nz-submenu",
+        "nz-dropdown",
+        "nzcontextmenuservice",
+        "cdk-overlay",
+        "overlay",
+        "overlay-lifecycle",
+        "selector-scope",
+        "ui-layout",
+        "z-index",
+        "elementfrompoint",
+        "dropdown",
+        "modal",
+        "css",
+        "sidebar",
+        "前端",
+        "弹窗",
+        "浮层",
+        "右键菜单",
+        "下拉",
+        "遮挡",
+        "裁切",
+        "组件",
+        "ui",
+    ),
+    "security-auth": (
+        "openfga",
+        "rebac",
+        "opa",
+        "rbac",
+        "权限系统",
+        "权限模型",
+        "鉴权",
+        "明文",
+        "token",
+        "cookie",
+        "secret",
+        "webhook",
+        "轮换",
+        "安全防线",
+        "隐私边界",
+        "脱敏治理",
+        "敏感信息脱敏",
+        "sanitizer",
+        "csrf",
+        "xss",
+    ),
+    "backend-distributed": (
+        "websocket",
+        "pulsar",
+        "bookkeeper",
+        "disruptor",
+        "redisson",
+        "temporal",
+        "haproxy",
+        "elasticsearch",
+        "倒排索引",
+        "usees",
+        "es",
+        "jooq",
+        "mongodb",
+        "mysql",
+        "zgc",
+        "jvm",
+        "java",
+        "jdk",
+        "虚拟线程",
+        "事务",
+        "死锁",
+        "deadlock",
+        "projection",
+        "跨视图",
+        "投影",
+        "数据一致",
+        "data-fidelity",
+        "重复默认视图",
+        "includedproperties",
+        "状态迁移",
+        "快照",
+        "并发",
+        "消息队列",
+        "eventbus",
+        "lexorank",
+        "prometheus",
+        "replicas",
+        "多副本",
+        "副本",
+        "micronaut",
+        "实时网关",
+    ),
+}
+
+
+def resolve_explicit_domain(raw_domain: Optional[str]) -> Optional[str]:
+    """Resolve an explicitly declared domain/category to a canonical DOMAIN_LABELS key."""
+    if not raw_domain:
+        return None
+    norm = raw_domain.strip().lower()
+    if norm in DOMAIN_LABELS:
+        return norm
+    return EXPLICIT_DOMAIN_ALIASES.get(norm)
+
+
+def infer_domain(
+    text: str,
+    tags: Optional[List[str]] = None,
+    *,
+    title: str = "",
+    explicit_domain: Optional[str] = None,
+    category: Optional[str] = None,
+) -> str:
+    """Classify a document into a portable engineering domain via weighted scoring.
+
+    Priority:
+    1. Explicit valid `domain` declared by the source (if it maps to DOMAIN_LABELS)
+    2. Weighted scoring: Title x5, Tags & Category x4, Body (first 3000 chars) x1,
+       with strict ASCII word-boundary matching (prevents 'rag' matching '--no-coverage').
+    """
+    resolved = resolve_explicit_domain(explicit_domain)
+    if resolved and resolved != "general-engineering":
+        return resolved
+
+    title_low = (title or "").lower()
+    tags_parts = list(tags or [])
+    if category:
+        tags_parts.append(category)
+    tags_low = " ".join(str(t) for t in tags_parts if t).lower()
+    body_low = (text or "")[:3000].lower()
+
+    best_domain = "general-engineering"
+    best_score = 0
+
+    for domain, keywords in DOMAIN_KEYWORDS.items():
+        score = 0
+        for kw in keywords:
+            if title_low and keyword_present(title_low, kw):
+                score += 5
+            if tags_low and keyword_present(tags_low, kw):
+                score += 4
+            if body_low and keyword_present(body_low, kw):
+                score += 1
+        if score > best_score:
+            best_score = score
+            best_domain = domain
+
+    return best_domain if best_score > 0 else "general-engineering"
 
 
 @dataclass
@@ -192,7 +321,7 @@ class BaseIngestor:
             return False
         return path.exists() and path.is_file()
 
-    def save_sanitized_record(
+    def prepare_sanitized_record(
         self,
         *,
         source_id: str,
@@ -205,10 +334,11 @@ class BaseIngestor:
         summary: str,
         body_markdown: str,
         metadata: Optional[Dict[str, Any]],
-        stats: IngestStats,
         domain: Optional[str] = None,
-    ) -> str:
-        """Run Sanitizer over every text field, compute hash, and upsert incrementally."""
+        category: Optional[str] = None,
+        domain_text: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], SanitizeResult]:
+        """Sanitize every field, infer weighted domain, and build a DB-ready record."""
         agg = SanitizeResult(text="")
 
         r_title = self.sanitizer.sanitize_text(title)
@@ -229,36 +359,94 @@ class BaseIngestor:
 
         clean_meta = self._sanitize_meta(metadata or {}, agg)
 
-        inferred_domain = domain or infer_domain(
-            f"{r_title.text}\n{r_summary.text}\n{r_body.text[:2500]}", clean_tags
+        eval_body = (
+            self.sanitizer.sanitize_text(domain_text).text
+            if domain_text is not None
+            else f"{r_summary.text}\n{r_body.text[:2500]}"
+        )
+        inferred_domain = infer_domain(
+            eval_body,
+            clean_tags,
+            title=r_title.text,
+            explicit_domain=domain,
+            category=category,
         )
 
-        # Deterministic content hash over sanitized payload so unchanged sources skip cleanly
         hash_payload = (
             f"{source_id}\n{source_kind}\n{r_title.text}\n{published_at}\n{updated_at}\n"
             f"{inferred_domain}\n{','.join(sorted(set(clean_tags)))}\n{r_summary.text}\n{r_body.text}"
         )
         content_hash = sha256_text(hash_payload)
 
-        status = self.store.upsert_source(
-            {
-                "source_id": source_id,
-                "ingestor": self.name,
-                "source_kind": source_kind,
-                "title": r_title.text,
-                "source_ref": r_ref.text,
-                "published_at": published_at,
-                "updated_at": updated_at,
-                "domain": inferred_domain,
-                "tags": sorted(set(clean_tags)),
-                "summary": r_summary.text,
-                "body_markdown": r_body.text,
-                "metadata": clean_meta,
-                "content_hash": content_hash,
-                "sanitized_redactions": agg.total_redactions,
-                "redactions_map": agg.counts,
-            }
+        record = {
+            "source_id": source_id,
+            "ingestor": self.name,
+            "source_kind": source_kind,
+            "title": r_title.text,
+            "source_ref": r_ref.text,
+            "published_at": published_at,
+            "updated_at": updated_at,
+            "domain": inferred_domain,
+            "tags": sorted(set(clean_tags)),
+            "summary": r_summary.text,
+            "body_markdown": r_body.text,
+            "metadata": clean_meta,
+            "content_hash": content_hash,
+            "sanitized_redactions": agg.total_redactions,
+            "redactions_map": agg.counts,
+        }
+        return record, agg
+
+    def flush_prepared_records(
+        self,
+        prepared: List[Tuple[Dict[str, Any], SanitizeResult]],
+        stats: IngestStats,
+    ) -> None:
+        """Persist prepared sanitized records in a single SQLite transaction."""
+        if not prepared:
+            return
+        records = [rec for rec, _ in prepared]
+        statuses = self.store.upsert_sources_batch(records)
+        for status, (_, agg) in zip(statuses, prepared):
+            stats.record_status(status)
+            if status in ("inserted", "updated"):
+                stats.add_redactions(agg)
+
+    def save_sanitized_record(
+        self,
+        *,
+        source_id: str,
+        source_kind: str,
+        title: str,
+        source_ref: str,
+        published_at: str,
+        updated_at: str,
+        tags: List[str],
+        summary: str,
+        body_markdown: str,
+        metadata: Optional[Dict[str, Any]],
+        stats: IngestStats,
+        domain: Optional[str] = None,
+        category: Optional[str] = None,
+        domain_text: Optional[str] = None,
+    ) -> str:
+        """Run Sanitizer over every text field, compute hash, and upsert incrementally."""
+        record, agg = self.prepare_sanitized_record(
+            source_id=source_id,
+            source_kind=source_kind,
+            title=title,
+            source_ref=source_ref,
+            published_at=published_at,
+            updated_at=updated_at,
+            tags=tags,
+            summary=summary,
+            body_markdown=body_markdown,
+            metadata=metadata,
+            domain=domain,
+            category=category,
+            domain_text=domain_text,
         )
+        status = self.store.upsert_source(record)
         stats.record_status(status)
         if status in ("inserted", "updated"):
             stats.add_redactions(agg)

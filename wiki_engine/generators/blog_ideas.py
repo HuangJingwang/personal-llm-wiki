@@ -1,27 +1,42 @@
 """Blog Topic Gap Analyzer & Practical-Tech-Writing Outline Generator.
 
-Cross-compares high-frequency recent engineering themes + experience packs +
+Cross-compares high-frequency recent engineering themes (using `git_theme_cluster`
+only — eliminating 3x count inflation from 7d/30d rollups) + experience packs +
 inbox notes against published Aster articles to surface high-leverage unwritten
-blog topics, then outputs:
-1. `vault/drafts/blog-topic-pool.md` — prioritized backlog with transparent scores
-2. 3 ready-to-write deep outlines (`vault/drafts/outline-01..03-*.md`) aligned
-   with the user's `practical-tech-writing` style (problem-driven reasoning,
-   direct statements, concrete boundaries, no fabricated metrics, reusable
-   diagram specs).
+blog topics.
+
+Human-safety & consistency guarantees:
+- NEVER pre-unlinks `vault/drafts/*.md`; preserves all `managed_by: human`,
+  `locked: true`, or `managed_by: hybrid` drafts and any `HUMAN` notes blocks.
+- Writes every generated draft atomically (`.tmp` + `os.replace`).
+- Prunes stale `managed_by: auto` drafts ONLY after all new drafts succeed.
+- Uses `store.replace_wiki_pages_by_types(("draft",), ...)` to eliminate SQLite
+  ghost draft rows while indexing preserved human drafts.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
 
-from ..compiler import _format_frontmatter
 from ..config import WikiConfig
+from ..frontmatter import (
+    atomic_write_text,
+    build_page_record_from_disk,
+    compose_partitioned_document,
+    inspect_existing_vault_file,
+)
 from ..llm_client import OptionalLLMClient
 from ..sanitizer import Sanitizer
 from ..store import WikiStore, utc_now_iso
-from ..taxonomy import DOMAIN_LABELS, match_score
+from ..taxonomy import (
+    DOMAIN_LABELS,
+    is_auto_command_noise,
+    is_knowledge_source,
+    match_score,
+)
 
 
 @dataclass(frozen=True)
@@ -29,16 +44,16 @@ class TopicCandidateSpec:
     slug: str
     title: str
     domain: str
-    article_pattern: str  # aligned with practical-tech-writing/references/article-patterns.md
+    article_pattern: str
     evidence_keywords: Tuple[str, ...]
-    aster_covered_keywords: Tuple[str, ...]  # keywords that mean Aster ALREADY directly covered it
-    adjacent_aster_keywords: Tuple[str, ...]  # adjacent published posts to link/contrast
+    aster_covered_keywords: Tuple[str, ...]
+    adjacent_aster_keywords: Tuple[str, ...]
     alt_titles: Tuple[str, ...]
     reader_knows: str
     reader_missing: str
     reader_takeaway: str
     core_tension: str
-    chapters: Tuple[Tuple[str, str, str], ...]  # (Chapter Heading, Mechanism/Question, Evidence/Gap Note)
+    chapters: Tuple[Tuple[str, str, str], ...]
     diagram_specs: Tuple[str, ...]
     related_pages: Tuple[str, ...]
 
@@ -63,7 +78,7 @@ TOPIC_CANDIDATES: Tuple[TopicCandidateSpec, ...] = (
             "outcomes",
         ),
         aster_covered_keywords=("json_schema", "invalid_json", "结构化输出容错", "后置正则"),
-        adjacent_aster_keywords=("mapreduce", "mina-agent", "write-once", "okf"),
+        adjacent_aster_keywords=("mapreduce", "mina-agent-architecture", "rag-to-okf-02"),
         alt_titles=(
             "开了 strict json_schema 还是解析失败：生产级 LLM 结构化输出容错与 Grounding 拆解",
             "从后置正则拦截到确定性 Grounding：会议 AI 结构化产出的演进复盘",
@@ -124,7 +139,11 @@ TOPIC_CANDIDATES: Tuple[TopicCandidateSpec, ...] = (
             "评测",
         ),
         aster_covered_keywords=("virtual replayer", "graders", "judges", "会议理解评测"),
-        adjacent_aster_keywords=("voice-agent-practice-04-testing-and-evaluation", "voice-model-comparison"),
+        adjacent_aster_keywords=(
+            "voice-agent-practice-04-testing-and-evaluation",
+            "voice-model-comparison",
+            "voice-benchmark",
+        ),
         alt_titles=(
             "给复杂 AI 工作流建评测：Datasets、Graders、Judges 与 Virtual Replayer 怎样分工",
             "改一行 Prompt 怕炸掉十个场景？拆解会议 AI 离线可回放评测体系",
@@ -248,7 +267,7 @@ TOPIC_CANDIDATES: Tuple[TopicCandidateSpec, ...] = (
             "selector-scope",
         ),
         aster_covered_keywords=("anti-bypass", "elementfrompoint", "孤儿浮层"),
-        adjacent_aster_keywords=("voice-agent-practice-04-testing-and-evaluation",),
+        adjacent_aster_keywords=("voice-agent-practice-04-testing-and-evaluation", "agentic-self-heal"),
         alt_titles=(
             "用例全绿线上却点不了？复杂工作台浮层遮挡与 Anti-Bypass 测试纪律",
             "从 (0,0) 孤儿浮层到二级弹窗遮挡：桌面/Web UI 自动化高保真验收实践",
@@ -391,15 +410,19 @@ TOPIC_CANDIDATES: Tuple[TopicCandidateSpec, ...] = (
 )
 
 
-def _evaluate_candidates(
-    sources: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+def _evaluate_candidates(sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     aster_posts = [s for s in sources if s["source_kind"] in ("aster_post", "aster_project")]
-    non_aster = [s for s in sources if s["source_kind"] not in ("aster_post", "aster_project")]
+    # Exclude git_theme_7d/30d (weekly review only) and auto-command noise to prevent inflated scores
+    non_aster = [
+        s
+        for s in sources
+        if s["source_kind"] not in ("aster_post", "aster_project")
+        and is_knowledge_source(s)
+        and not is_auto_command_noise(s)
+    ]
 
     ranked: List[Dict[str, Any]] = []
     for spec in TOPIC_CANDIDATES:
-        # Gather supporting evidence from git themes, experiences, inbox notes
         ev_sources: List[Dict[str, Any]] = []
         git_commits_30d = 0
         git_commits_7d = 0
@@ -418,7 +441,6 @@ def _evaluate_candidates(
                 ):
                     high_sev_exp += 1
 
-        # Check whether Aster ALREADY directly covers this topic
         direct_aster = [
             p for p in aster_posts if match_score(p, spec.aster_covered_keywords) >= 6
         ]
@@ -470,18 +492,23 @@ def generate_blog_ideas(
     sanitizer: Optional[Sanitizer] = None,
     llm_client: Optional[OptionalLLMClient] = None,
 ) -> Dict[str, Any]:
-    """Generate prioritized blog topic pool + 3 practical-tech-writing outlines."""
+    """Generate prioritized blog topic pool + top practical-tech-writing outlines (human-safe)."""
     started_at = utc_now_iso()
     today_iso = (reference_date or date.today()).isoformat()
-    san = sanitizer or Sanitizer(
-        extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-        extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-    )
+    san = sanitizer or Sanitizer.from_config(config.sanitizer_cfg)
     llm = llm_client or OptionalLLMClient(
         timeout_seconds=int(config.llm_cfg.get("timeout_seconds", 45)),
         sanitizer=san,
+        store=store,
     )
-    use_llm = mode == "llm" and llm.available
+    if llm.store is None:
+        llm.store = store
+
+    mode_info = llm.resolve_mode(mode)
+    requested_mode = mode_info["requested_mode"] or "local"
+    effective_mode = mode_info["effective_mode"] or "local"
+    fallback_reason = mode_info["fallback_reason"]
+    use_llm = effective_mode == "llm"
 
     sources = store.list_sources()
     aster_posts = [s for s in sources if s["source_kind"] in ("aster_post", "aster_project")]
@@ -489,15 +516,29 @@ def generate_blog_ideas(
 
     drafts_dir = config.vault_dir / "drafts"
     drafts_dir.mkdir(parents=True, exist_ok=True)
-    for old_md in drafts_dir.glob("*.md"):
-        old_md.unlink()
+
+    # Pre-scan existing drafts on disk (NEVER unlink before rendering completes!)
+    existing_drafts: Dict[str, Dict[str, Any]] = {}
+    for md_file in sorted(drafts_dir.glob("*.md")):
+        info = inspect_existing_vault_file(md_file)
+        if info:
+            rel = str(md_file.relative_to(config.vault_dir))
+            info["rel_path"] = rel
+            existing_drafts[rel] = info
 
     valid_page_ids = {p["page_id"] for p in store.list_wiki_pages()}
 
-    # 1. Write `vault/drafts/blog-topic-pool.md`
+    all_draft_pages: List[Dict[str, Any]] = []
+    all_draft_links: List[Dict[str, Any]] = []
+    files_to_write: List[Tuple[Path, str]] = []
+    touched_rels: Set[str] = set()
+
+    # 1. Prepare `vault/drafts/blog-topic-pool.md`
     pool_page_id = "draft/blog-topic-pool"
+    pool_rel = "drafts/blog-topic-pool.md"
+    touched_rels.add(pool_rel)
     pool_provenance: List[Dict[str, str]] = []
-    seen_prov = set()
+    seen_prov: Set[str] = set()
     for item in ranked[:6]:
         for src in item["evidence_sources"]:
             if src["source_id"] not in seen_prov:
@@ -511,15 +552,63 @@ def generate_blog_ideas(
                     }
                 )
                 break
+
     pool_links: List[str] = []
     pool_out_links: List[Dict[str, Any]] = []
     for idx, item in enumerate(ranked[:top_outlines], 1):
         oid = f"draft/outline-{idx:02d}-{item['spec'].slug}"
         pool_links.append(f"[[{oid}|{item['spec'].title}]]")
-        pool_out_links.append({"source_page_id": pool_page_id, "target_page_id": oid, "relation": "proposes", "weight": 2.0})
+        pool_out_links.append(
+            {"source_page_id": pool_page_id, "target_page_id": oid, "relation": "proposes", "weight": 2.0}
+        )
 
-    pool_fm = _format_frontmatter(
-        {
+    pool_file = config.vault_dir / pool_rel
+    if pool_rel in existing_drafts and existing_drafts[pool_rel]["is_protected"]:
+        rec, out_lks = build_page_record_from_disk(
+            existing_drafts[pool_rel], config.vault_dir, "draft", today_iso
+        )
+        all_draft_pages.append(rec)
+        all_draft_links.extend(out_lks)
+    else:
+        pool_lines = [
+            "# 个人博客高复利选题池（空白主题分析）",
+            "",
+            f"> **分析基准**：已比对 **{len(aster_posts)} 篇** Aster 已发布文章/项目与近期工程提交主题、经验包及 Inbox 笔记；写作骨架全面对齐 `practical-tech-writing`（问题驱动、直接陈述、重事实与边界、无实测不编数据）。",
+            "",
+            "## 优先级选题矩阵",
+            "",
+            "| 排名 | 机会分 | 空白类型 | 推荐选题 | 领域 | 支撑证据 | 已有相邻文章 |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for idx, item in enumerate(ranked, 1):
+            sp: TopicCandidateSpec = item["spec"]
+            adj_titles: List[str] = []
+            for p in item["adjacent_aster"]:
+                t = p["title"]
+                if t not in adj_titles:
+                    adj_titles.append(t)
+                if len(adj_titles) >= 2:
+                    break
+            adj_str = "；".join(adj_titles) if adj_titles else "无直接重叠"
+            ev_str = f"{item['evidence_count']} 源"
+            if item["git_commits_30d"]:
+                ev_str += f" / {item['git_commits_30d']} commits"
+            if item["high_sev_exp"]:
+                ev_str += f" / {item['high_sev_exp']} 高危坑"
+            pool_lines.append(
+                f"| #{idx} | **{item['score']}** | `{item['gap_type']}` | {sp.title} | `{DOMAIN_LABELS.get(sp.domain, sp.domain)}` | {ev_str} | {adj_str} |"
+            )
+
+        pool_lines.extend(["", "## 已自动生成的深度写作大纲（可直接开写）", ""])
+        for idx, item in enumerate(ranked[:top_outlines], 1):
+            sp = item["spec"]
+            oid = f"draft/outline-{idx:02d}-{sp.slug}"
+            pool_lines.append(
+                f"{idx}. [[{oid}|{sp.title}]]（`{item['gap_type']}` · 机会分 **{item['score']}** · 文章类型：`{sp.article_pattern}`）"
+            )
+
+        pool_auto = san.sanitize_text("\n".join(pool_lines)).text
+        pool_meta = {
             "okf_version": "0.2",
             "type": "Draft",
             "id": pool_page_id,
@@ -530,66 +619,70 @@ def generate_blog_ideas(
             "tags": ["博客选题", "practical-tech-writing", "知识空白"],
             "status": "active",
             "confidence": "high",
-            "sources_count": len(sources),
+            "sources_count": len(pool_provenance),
             "updated_at": today_iso,
             "last_verified": today_iso,
             "provenance": pool_provenance,
             "links": pool_links,
         }
-    )
-
-    pool_lines = [
-        pool_fm,
-        "",
-        "# 个人博客高复利选题池（空白主题分析）",
-        "",
-        f"> **分析基准**：已比对 **{len(aster_posts)} 篇** Aster 已发布文章/项目与近期工程提交主题、经验包及 Inbox 笔记；写作骨架全面对齐 `practical-tech-writing`（问题驱动、直接陈述、重事实与边界、无实测不编数据）。",
-        "",
-        "## 优先级选题矩阵",
-        "",
-        "| 排名 | 机会分 | 空白类型 | 推荐选题 | 领域 | 支撑证据 | 已有相邻文章 |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for idx, item in enumerate(ranked, 1):
-        sp: TopicCandidateSpec = item["spec"]
-        adj_titles = []
-        for p in item["adjacent_aster"]:
-            t = p["title"]
-            if t not in adj_titles:
-                adj_titles.append(t)
-            if len(adj_titles) >= 2:
-                break
-        adj_str = "；".join(adj_titles) if adj_titles else "无直接重叠"
-        ev_str = f"{item['evidence_count']} 源"
-        if item["git_commits_30d"]:
-            ev_str += f" / {item['git_commits_30d']} commits"
-        if item["high_sev_exp"]:
-            ev_str += f" / {item['high_sev_exp']} 高危坑"
-        pool_lines.append(
-            f"| #{idx} | **{item['score']}** | `{item['gap_type']}` | {sp.title} | `{DOMAIN_LABELS.get(sp.domain, sp.domain)}` | {ev_str} | {adj_str} |"
+        existing_pool_raw = existing_drafts[pool_rel]["raw"] if pool_rel in existing_drafts else None
+        pool_body, pool_managed = compose_partitioned_document(
+            pool_meta, pool_auto, existing_markdown=existing_pool_raw
         )
-
-    pool_lines.extend(["", "## 已自动生成的深度写作大纲（可直接开写）", ""])
-    for idx, item in enumerate(ranked[:top_outlines], 1):
-        sp = item["spec"]
-        oid = f"draft/outline-{idx:02d}-{sp.slug}"
-        pool_lines.append(
-            f"{idx}. [[{oid}|{sp.title}]]（`{item['gap_type']}` · 机会分 **{item['score']}** · 文章类型：`{sp.article_pattern}`）"
+        files_to_write.append((pool_file, pool_body))
+        all_draft_pages.append(
+            {
+                "page_id": pool_page_id,
+                "page_type": "draft",
+                "slug": "blog-topic-pool",
+                "title": "个人博客高复利选题池（空白主题分析）",
+                "description": f"基于 {len(aster_posts)} 篇已发文章与近期高频工程主题交叉比对产出的优先级选题池。",
+                "domain": "knowledge-architecture",
+                "tags": ["博客选题", "practical-tech-writing", "知识空白"],
+                "status": "active",
+                "confidence": "high",
+                "managed_by": pool_managed,
+                "locked": False,
+                "file_path": pool_rel,
+                "body_markdown": pool_body,
+                "provenance": pool_provenance,
+                "links": pool_links,
+                "sources_count": len(pool_provenance),
+                "updated_at": today_iso,
+                "last_verified": today_iso,
+            }
         )
-    pool_lines.append("")
+        all_draft_links.extend(pool_out_links)
 
-    pool_body = san.sanitize_text("\n".join(pool_lines)).text
-    pool_rel = "drafts/blog-topic-pool.md"
-    pool_file = config.vault_dir / pool_rel
-    pool_file.write_text(pool_body, encoding="utf-8")
-
-    # 2. Write 3 ready-to-write deep outlines
+    # 2. Prepare Top-N deep outlines in memory
     outline_outputs: List[Dict[str, Any]] = []
     for idx, item in enumerate(ranked[:top_outlines], 1):
         sp = item["spec"]
         outline_slug = f"outline-{idx:02d}-{sp.slug}"
         outline_page_id = f"draft/{outline_slug}"
         outline_rel = f"drafts/{outline_slug}.md"
+        out_path = config.vault_dir / outline_rel
+        touched_rels.add(outline_rel)
+
+        if outline_rel in existing_drafts and existing_drafts[outline_rel]["is_protected"]:
+            rec, out_lks = build_page_record_from_disk(
+                existing_drafts[outline_rel], config.vault_dir, "draft", today_iso
+            )
+            all_draft_pages.append(rec)
+            all_draft_links.extend(out_lks)
+            outline_outputs.append(
+                {
+                    "rank": idx,
+                    "page_id": rec["page_id"],
+                    "slug": sp.slug,
+                    "title": rec["title"],
+                    "score": item["score"],
+                    "gap_type": item["gap_type"],
+                    "file_path": str(out_path),
+                    "preserved_human": True,
+                }
+            )
+            continue
 
         provenance = [
             {
@@ -608,7 +701,9 @@ def generate_blog_ideas(
         for rp in sp.related_pages:
             if rp in valid_page_ids:
                 link_strings.append(f"[[{rp}]]")
-                out_links.append({"source_page_id": outline_page_id, "target_page_id": rp, "relation": "draws_from", "weight": 2.0})
+                out_links.append(
+                    {"source_page_id": outline_page_id, "target_page_id": rp, "relation": "draws_from", "weight": 2.0}
+                )
 
         llm_angle_note = ""
         if use_llm:
@@ -625,29 +720,7 @@ def generate_blog_ideas(
                 or ""
             )
 
-        fm = _format_frontmatter(
-            {
-                "okf_version": "0.2",
-                "type": "Draft",
-                "id": outline_page_id,
-                "slug": outline_slug,
-                "title": f"写作大纲 #{idx}：{sp.title}",
-                "description": sp.core_tension[:160],
-                "domain": sp.domain,
-                "tags": ["博客大纲", "practical-tech-writing", sp.domain, item["gap_type"]],
-                "status": "draft",
-                "confidence": "high",
-                "sources_count": len(provenance),
-                "updated_at": today_iso,
-                "last_verified": today_iso,
-                "provenance": provenance[:6],
-                "links": link_strings,
-            }
-        )
-
         lines = [
-            fm,
-            "",
             f"# 写作大纲 #{idx}：{sp.title}",
             "",
             f"> **选题定位**：`{item['gap_type']}` ｜ **机会分**：`{item['score']}` ｜ **推荐结构**：`{sp.article_pattern}` ｜ **文风基线**：`practical-tech-writing`（问题驱动 · 直接陈述 · 证据与边界先行）",
@@ -677,10 +750,11 @@ def generate_blog_ideas(
             lines.extend(["### 编辑切入提示（LLM 增强）", "", llm_angle_note.strip(), ""])
 
         if item["adjacent_aster"]:
-            lines.append("### 与已发布 Aster 文章的分工（防重复）")
-            lines.append("")
+            lines.extend(["### 与已发布 Aster 文章的分工（防重复）", ""])
             for ap in item["adjacent_aster"]:
-                lines.append(f"- 已发布：`{ap['published_at']}` 《{ap['title']}》——本篇只衔接结论，不重复基础铺垫。")
+                lines.append(
+                    f"- 已发布：`{ap['published_at']}` 《{ap['title']}》——本篇只衔接结论，不重复基础铺垫。"
+                )
             lines.append("")
 
         lines.extend(["## 分章节论证骨架", ""])
@@ -688,6 +762,7 @@ def generate_blog_ideas(
             lines.extend(
                 [
                     f"### {ch_title}",
+                    "",
                     f"- **核心推进**：{ch_mech}",
                     f"- **素材与真实性核查**：{ch_ev}",
                     "",
@@ -726,13 +801,32 @@ def generate_blog_ideas(
         )
         for p in provenance:
             lines.append(f"| `{p['source_id']}` | {p['title']} | `{p['kind']}` | `{p['date']}` |")
-        lines.append("")
 
-        outline_body = san.sanitize_text("\n".join(lines)).text
-        out_path = config.vault_dir / outline_rel
-        out_path.write_text(outline_body, encoding="utf-8")
+        outline_auto = san.sanitize_text("\n".join(lines)).text
+        outline_meta = {
+            "okf_version": "0.2",
+            "type": "Draft",
+            "id": outline_page_id,
+            "slug": outline_slug,
+            "title": f"写作大纲 #{idx}：{sp.title}",
+            "description": sp.core_tension[:160],
+            "domain": sp.domain,
+            "tags": ["博客大纲", "practical-tech-writing", sp.domain, item["gap_type"]],
+            "status": "draft",
+            "confidence": "high",
+            "sources_count": len(provenance),
+            "updated_at": today_iso,
+            "last_verified": today_iso,
+            "provenance": provenance,
+            "links": link_strings,
+        }
+        existing_raw = existing_drafts[outline_rel]["raw"] if outline_rel in existing_drafts else None
+        outline_body, outline_managed = compose_partitioned_document(
+            outline_meta, outline_auto, existing_markdown=existing_raw
+        )
+        files_to_write.append((out_path, outline_body))
 
-        store.upsert_wiki_page(
+        all_draft_pages.append(
             {
                 "page_id": outline_page_id,
                 "page_type": "draft",
@@ -743,6 +837,8 @@ def generate_blog_ideas(
                 "tags": ["博客大纲", "practical-tech-writing", sp.domain],
                 "status": "draft",
                 "confidence": "high",
+                "managed_by": outline_managed,
+                "locked": False,
                 "file_path": outline_rel,
                 "body_markdown": outline_body,
                 "provenance": provenance,
@@ -750,9 +846,9 @@ def generate_blog_ideas(
                 "sources_count": len(provenance),
                 "updated_at": today_iso,
                 "last_verified": today_iso,
-            },
-            outgoing_links=out_links,
+            }
         )
+        all_draft_links.extend(out_links)
         outline_outputs.append(
             {
                 "rank": idx,
@@ -765,56 +861,74 @@ def generate_blog_ideas(
             }
         )
 
-    # Upsert topic pool page after outlines exist so links resolve cleanly
-    store.upsert_wiki_page(
-        {
-            "page_id": pool_page_id,
-            "page_type": "draft",
-            "slug": "blog-topic-pool",
-            "title": "个人博客高复利选题池（空白主题分析）",
-            "description": f"基于 {len(aster_posts)} 篇已发文章与近期高频工程主题交叉比对产出的优先级选题池。",
-            "domain": "knowledge-architecture",
-            "tags": ["博客选题", "practical-tech-writing", "知识空白"],
-            "status": "active",
-            "confidence": "high",
-            "file_path": pool_rel,
-            "body_markdown": pool_body,
-            "provenance": pool_provenance,
-            "links": pool_links,
-            "sources_count": len(ranked),
-            "updated_at": today_iso,
-            "last_verified": today_iso,
-        },
-        outgoing_links=pool_out_links,
-    )
+    # 3. Preserve any existing hand-written / hybrid drafts NOT regenerated this run
+    prunable_drafts: List[Path] = []
+    preserved_drafts_count = 0
+    for rel, info in existing_drafts.items():
+        if rel in touched_rels:
+            continue
+        if info["is_protected"] or info["human_notes"] or info["managed_by"] in ("human", "hybrid"):
+            rec, out_lks = build_page_record_from_disk(info, config.vault_dir, "draft", today_iso)
+            all_draft_pages.append(rec)
+            all_draft_links.extend(out_lks)
+            preserved_drafts_count += 1
+        elif info["can_auto_prune"]:
+            prunable_drafts.append(info["path"])
 
+    # 4. Atomically write all new/updated draft files first
+    for target_path, content in files_to_write:
+        atomic_write_text(target_path, content)
+
+    # 5. ONLY AFTER atomic writes succeed, prune stale confirmed auto-generated drafts
+    for stale_md in prunable_drafts:
+        try:
+            if stale_md.exists():
+                stale_md.unlink()
+        except OSError:
+            pass
+
+    # 6. Atomically replace `draft` pages in SQLite (eliminates ghost drafts, keeps human drafts!)
+    store.replace_wiki_pages_by_types(("draft",), all_draft_pages, all_draft_links)
+
+    if use_llm and llm.last_error and llm.api_calls > 0:
+        fallback_reason = f"llm_partial_error({llm.last_error})"
+
+    run_details = {
+        "requested_mode": requested_mode,
+        "effective_mode": effective_mode,
+        "fallback_reason": fallback_reason,
+        "llm_cache_hits": llm.cache_hits,
+        "llm_api_calls": llm.api_calls,
+        "aster_posts_analyzed": len(aster_posts),
+        "candidates_ranked": len(ranked),
+        "outlines_generated": len(outline_outputs),
+        "preserved_human_drafts": preserved_drafts_count,
+        "pool_path": str(pool_file),
+    }
     store.record_run(
         action="blog-ideas",
-        mode="llm" if use_llm else "local",
-        ingested_count=1 + len(outline_outputs),
-        details={
-            "aster_posts_analyzed": len(aster_posts),
-            "candidates_ranked": len(ranked),
-            "outlines_generated": len(outline_outputs),
-            "pool_path": str(pool_file),
-        },
+        mode=effective_mode,
+        ingested_count=len(all_draft_pages),
+        details=run_details,
         started_at=started_at,
+    )
+    store.add_audit_log(
+        event_type="blog-ideas",
+        summary=(
+            f"Generated blog topic pool ({len(ranked)} candidates, {len(outline_outputs)} outlines, "
+            f"preserved_human={preserved_drafts_count}, mode={effective_mode})."
+        ),
+        payload=run_details,
     )
 
     return {
+        "pool_page_id": pool_page_id,
         "pool_file": str(pool_file),
         "aster_posts_analyzed": len(aster_posts),
         "candidates_count": len(ranked),
-        "candidates": [
-            {
-                "slug": x["spec"].slug,
-                "title": x["spec"].title,
-                "score": x["score"],
-                "gap_type": x["gap_type"],
-                "domain": x["spec"].domain,
-                "evidence_count": x["evidence_count"],
-            }
-            for x in ranked
-        ],
         "outlines": outline_outputs,
+        "preserved_human_drafts": preserved_drafts_count,
+        "requested_mode": requested_mode,
+        "effective_mode": effective_mode,
+        "fallback_reason": fallback_reason,
     }

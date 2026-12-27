@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from datetime import date
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Tuple
 
+from ..sanitizer import SanitizeResult
 from .base import BaseIngestor, IngestStats, parse_simple_frontmatter
 
 
@@ -26,6 +27,7 @@ class InboxIngestor(BaseIngestor):
         md_files = sorted(
             p for p in inbox_dir.rglob("*.md") if p.is_file() and not p.name.startswith(".")
         )
+        prepared: List[Tuple[Dict[str, Any], SanitizeResult]] = []
         for mf in md_files:
             if not self.check_readable_safe_file(mf, stats):
                 continue
@@ -54,18 +56,20 @@ class InboxIngestor(BaseIngestor):
             rel = str(mf.relative_to(inbox_dir))
             slug = _slugify(str(mf.relative_to(inbox_dir).with_suffix("")))
 
-            self.save_sanitized_record(
-                source_id=f"inbox:{slug}",
-                source_kind=f"inbox_{note_type}",
-                title=title,
-                source_ref=f"inbox/{rel}",
-                published_at=published_at,
-                updated_at=published_at,
-                tags=tags,
-                summary=str(meta.get("description") or first_para[:220]),
-                body_markdown=body.strip(),
-                domain=str(meta.get("domain")) if meta.get("domain") else None,
-                metadata={"note_type": note_type, "filename": rel},
-                stats=stats,
+            prepared.append(
+                self.prepare_sanitized_record(
+                    source_id=f"inbox:{slug}",
+                    source_kind=f"inbox_{note_type}",
+                    title=title,
+                    source_ref=f"inbox/{rel}",
+                    published_at=published_at,
+                    updated_at=published_at,
+                    tags=tags,
+                    summary=str(meta.get("description") or first_para[:220]),
+                    body_markdown=body.strip(),
+                    domain=str(meta.get("domain")) if meta.get("domain") else None,
+                    metadata={"note_type": note_type, "filename": rel},
+                )
             )
+        self.flush_prepared_records(prepared, stats)
         return stats

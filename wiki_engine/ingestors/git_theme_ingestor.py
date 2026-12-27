@@ -4,6 +4,8 @@ STRICT DISCIPLINE:
 - Executes read-only `git log --no-merges --pretty=format:%ad%x1f%s --date=short` ONLY.
 - NEVER reads repository source code, diffs, or secret files.
 - Sanitizes every commit subject before theme clustering and storage.
+- Uses conventional commit scope priority + weighted keyword scoring for accurate
+  theme classification.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..sanitizer import SanitizeResult
+from ..taxonomy import keyword_present
 from .base import BaseIngestor, IngestStats
 
 
@@ -25,6 +29,57 @@ NOISE_SUBJECT_PATTERNS = (
     re.compile(r"^wip\b", re.IGNORECASE),
 )
 
+CONVENTIONAL_COMMIT_RE = re.compile(
+    r"^(?:feat|fix|refactor|perf|test|docs|chore|style|ci|build)(?:\(([^)]+)\))?!?:\s*(.*)$",
+    re.IGNORECASE,
+)
+
+# High-confidence conventional commit scope -> theme slug mapping
+SCOPE_TO_THEME: Dict[str, str] = {
+    "evals": "ai-evals-and-virtual-replayer",
+    "eval": "ai-evals-and-virtual-replayer",
+    "grader": "ai-evals-and-virtual-replayer",
+    "graders": "ai-evals-and-virtual-replayer",
+    "judge": "ai-evals-and-virtual-replayer",
+    "replayer": "ai-evals-and-virtual-replayer",
+    "vision": "multimodal-vision-and-screen-capture",
+    "video": "multimodal-vision-and-screen-capture",
+    "screen": "multimodal-vision-and-screen-capture",
+    "capture": "multimodal-vision-and-screen-capture",
+    "voice": "voice-agent-and-realtime-pipeline",
+    "voice-lab": "voice-agent-and-realtime-pipeline",
+    "audio": "voice-agent-and-realtime-pipeline",
+    "pipecat": "voice-agent-and-realtime-pipeline",
+    "livekit": "voice-agent-and-realtime-pipeline",
+    "rtc": "voice-agent-and-realtime-pipeline",
+    "site": "knowledge-publishing-and-web",
+    "web": "knowledge-publishing-and-web",
+    "blog": "knowledge-publishing-and-web",
+    "docs": "knowledge-publishing-and-web",
+    "content": "knowledge-publishing-and-web",
+    "home": "knowledge-publishing-and-web",
+    "editorial": "knowledge-publishing-and-web",
+    "k6": "performance-and-contract-testing",
+    "perf": "performance-and-contract-testing",
+    "contract": "performance-and-contract-testing",
+    "e2e": "performance-and-contract-testing",
+    "qa": "performance-and-contract-testing",
+    "ws": "websocket-and-high-concurrency",
+    "websocket": "websocket-and-high-concurrency",
+    "gateway": "websocket-and-high-concurrency",
+    "pulsar": "websocket-and-high-concurrency",
+    "memory": "companion-agent-and-memory",
+    "companion": "companion-agent-and-memory",
+    "qq": "companion-agent-and-memory",
+    "fish": "companion-agent-and-memory",
+    "grounding": "llm-structured-output-and-grounding",
+    "schema": "llm-structured-output-and-grounding",
+    "outcomes": "llm-structured-output-and-grounding",
+    "understanding": "llm-structured-output-and-grounding",
+    "ai-core": "llm-structured-output-and-grounding",
+    "summary": "llm-structured-output-and-grounding",
+}
+
 THEME_RULES: List[Tuple[str, str, str, List[str]]] = [
     (
         "llm-structured-output-and-grounding",
@@ -33,7 +88,6 @@ THEME_RULES: List[Tuple[str, str, str, List[str]]] = [
         [
             "json_schema",
             "invalid_json",
-            "json",
             "grounding",
             "truncation",
             "backslash",
@@ -55,25 +109,26 @@ THEME_RULES: List[Tuple[str, str, str, List[str]]] = [
             "摘要安全回退",
             "citation",
             "prompt",
+            "json",
         ],
     ),
     (
         "ai-evals-and-virtual-replayer",
         "AI 系统自动化评测体系（Datasets / Graders / Judges / Replayer）",
-        "ai-agent",
-        ["evals", "evaluation", "grader", "judge", "replayer", "benchmark", "评测", "实测报告"],
+        "testing-qa",
+        ["evals", "evaluation", "grader", "judge", "replayer", "benchmark", "评测", "实测报告", "calibration"],
     ),
     (
         "multimodal-vision-and-screen-capture",
         "多模态共享屏幕视觉采集、防抖与代表性配图选配",
         "ai-agent",
-        ["vision", "video", "screenshot", "visualframe", "subtitle", "scroll settle", "配图", "补图", "投屏视觉", "视频采集"],
+        ["vision", "video", "screenshot", "visualframe", "subtitle", "scroll settle", "配图", "补图", "投屏视觉", "视频采集", "vlm"],
     ),
     (
         "voice-agent-and-realtime-pipeline",
         "Voice Agent 实时语音链路与模型演进",
         "ai-agent",
-        ["voice", "pipecat", "livekit", "mina agent", "speech", "audio", "语音"],
+        ["voice", "pipecat", "livekit", "mina agent", "speech", "audio", "语音", "voice-benchmark"],
     ),
     (
         "websocket-and-high-concurrency",
@@ -97,17 +152,54 @@ THEME_RULES: List[Tuple[str, str, str, List[str]]] = [
         "knowledge-publishing-and-web",
         "技术写作发布、可视化图解与个人知识站建设",
         "knowledge-architecture",
-        ["publish", "diagram", "article", "post", "homepage", "navigation", "taxonomy", "weekly", "架构流程图", "readme"],
+        ["publish", "diagram", "article", "post", "homepage", "navigation", "taxonomy", "weekly", "架构流程图", "readme", "editorial", "site"],
     ),
 ]
 
+THEME_META_BY_SLUG: Dict[str, Tuple[str, str]] = {
+    slug: (label, domain) for slug, label, domain, _ in THEME_RULES
+}
+
 
 def classify_commit_theme(subject: str) -> Tuple[str, str, str]:
-    low = subject.lower()
+    """Classify a git commit subject using conventional-scope priority + weighted scoring."""
+    raw = (subject or "").strip()
+    low = raw.lower()
+
+    scope_bonus_slug: Optional[str] = None
+    body_part = low
+    m = CONVENTIONAL_COMMIT_RE.match(raw)
+    if m:
+        raw_scope = (m.group(1) or "").strip().lower()
+        body_part = (m.group(2) or "").lower()
+        if raw_scope:
+            if raw_scope in SCOPE_TO_THEME:
+                scope_bonus_slug = SCOPE_TO_THEME[raw_scope]
+            else:
+                for token in re.split(r"[/,_-]+", raw_scope):
+                    if token in SCOPE_TO_THEME:
+                        scope_bonus_slug = SCOPE_TO_THEME[token]
+                        break
+
+    best_slug = "general-engineering-iteration"
+    best_label = "通用工程重构与日常迭代"
+    best_domain = "general-engineering"
+    best_score = 0
+
     for slug, label, domain, keywords in THEME_RULES:
-        if any(kw in low for kw in keywords):
-            return slug, label, domain
-    return "general-engineering-iteration", "通用工程重构与日常迭代", "general-engineering"
+        score = 10 if slug == scope_bonus_slug else 0
+        for kw in keywords:
+            if keyword_present(body_part, kw):
+                score += 3 if len(kw) >= 4 else 2
+            elif keyword_present(low, kw):
+                score += 2
+        if score > best_score:
+            best_score = score
+            best_slug = slug
+            best_label = label
+            best_domain = domain
+
+    return best_slug, best_label, best_domain
 
 
 class GitThemeIngestor(BaseIngestor):
@@ -119,11 +211,11 @@ class GitThemeIngestor(BaseIngestor):
         reference_date: Optional[date] = None,
     ) -> IngestStats:
         stats = IngestStats(ingestor=self.name)
+        prepared: List[Tuple[Dict[str, Any], SanitizeResult]] = []
         ref_day = reference_date or date.today()
         since_30d = (ref_day - timedelta(days=30)).isoformat()
         since_7d = (ref_day - timedelta(days=7)).isoformat()
 
-        # Collect theme buckets across all repos
         global_themes_30d: Dict[str, Dict[str, Any]] = {}
         global_themes_7d: Dict[str, Dict[str, Any]] = {}
 
@@ -191,26 +283,27 @@ class GitThemeIngestor(BaseIngestor):
                     f"{alias} 近 {window_label} 共聚合 {len(commits)} 条工程主题提交，"
                     f"覆盖 {len(by_theme)} 个技术方向。"
                 )
-                self.save_sanitized_record(
-                    source_id=f"git:{alias}:{window_label}",
-                    source_kind=f"git_theme_{window_label}",
-                    title=f"{alias} 近 {window_label} 工程演进主题",
-                    source_ref=f"git://{alias}/log/{window_label}",
-                    published_at=latest_date,
-                    updated_at=ref_day.isoformat(),
-                    tags=tags,
-                    summary=summary,
-                    body_markdown="\n".join(lines).strip(),
-                    metadata={
-                        "repo_alias": alias,
-                        "window": window_label,
-                        "commit_count": len(commits),
-                        "themes": {k: len(v) for k, v in by_theme.items()},
-                    },
-                    stats=stats,
+                prepared.append(
+                    self.prepare_sanitized_record(
+                        source_id=f"git:{alias}:{window_label}",
+                        source_kind=f"git_theme_{window_label}",
+                        title=f"{alias} 近 {window_label} 工程演进主题",
+                        source_ref=f"git://{alias}/log/{window_label}",
+                        published_at=latest_date,
+                        updated_at=ref_day.isoformat(),
+                        tags=tags,
+                        summary=summary,
+                        body_markdown="\n".join(lines).strip(),
+                        metadata={
+                            "repo_alias": alias,
+                            "window": window_label,
+                            "commit_count": len(commits),
+                            "themes": {k: len(v) for k, v in by_theme.items()},
+                        },
+                    )
                 )
 
-        # Also persist cross-repo engineering theme rollups for 30d (ideal for blog gap analysis)
+        # Cross-repo engineering theme rollups for 30d (sole git source for cards & blog ideas)
         for tslug, info in global_themes_30d.items():
             commits = info["commits"]
             if not commits:
@@ -229,28 +322,33 @@ class GitThemeIngestor(BaseIngestor):
             for cdate, alias, subj in commits[:20]:
                 lines.append(f"- `{cdate}` [{alias}] {subj}")
 
-            self.save_sanitized_record(
-                source_id=f"git-cluster:{tslug}",
-                source_kind="git_theme_cluster",
-                title=f"高频工程主题：{info['label']}",
-                source_ref=f"git://clusters/{tslug}",
-                published_at=latest_date,
-                updated_at=ref_day.isoformat(),
-                tags=["git-cluster", tslug, info["domain"]] + sorted(info["repos"]),
-                summary=f"近 30 天高频工程主题「{info['label']}」，累计 {len(commits)} 次有效提交（近 7 天 {commits_7d_count} 次）。",
-                body_markdown="\n".join(lines).strip(),
-                domain=info["domain"],
-                metadata={
-                    "theme_slug": tslug,
-                    "theme_label": info["label"],
-                    "commits_30d": len(commits),
-                    "commits_7d": commits_7d_count,
-                    "repos": sorted(info["repos"]),
-                    "sample_subjects": [subj for _, _, subj in commits[:10]],
-                },
-                stats=stats,
+            prepared.append(
+                self.prepare_sanitized_record(
+                    source_id=f"git-cluster:{tslug}",
+                    source_kind="git_theme_cluster",
+                    title=f"高频工程主题：{info['label']}",
+                    source_ref=f"git://clusters/{tslug}",
+                    published_at=latest_date,
+                    updated_at=ref_day.isoformat(),
+                    tags=["git-cluster", tslug, info["domain"]] + sorted(info["repos"]),
+                    summary=(
+                        f"近 30 天高频工程主题「{info['label']}」，"
+                        f"累计 {len(commits)} 次有效提交（近 7 天 {commits_7d_count} 次）。"
+                    ),
+                    body_markdown="\n".join(lines).strip(),
+                    domain=info["domain"],
+                    metadata={
+                        "theme_slug": tslug,
+                        "theme_label": info["label"],
+                        "commits_30d": len(commits),
+                        "commits_7d": commits_7d_count,
+                        "repos": sorted(info["repos"]),
+                        "sample_subjects": [subj for _, _, subj in commits[:10]],
+                    },
+                )
             )
 
+        self.flush_prepared_records(prepared, stats)
         return stats
 
     def _read_commit_subjects(

@@ -1,16 +1,21 @@
-"""Weekly Review & 300-Character Personal Reflection Generator."""
+"""Weekly Review & 300-Character Personal Reflection Generator (Human-Safe & Atomic)."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
-from ..compiler import _format_frontmatter
 from ..config import WikiConfig
+from ..frontmatter import (
+    atomic_write_text,
+    build_page_record_from_disk,
+    compose_partitioned_document,
+    inspect_existing_vault_file,
+)
 from ..llm_client import OptionalLLMClient
 from ..sanitizer import Sanitizer
 from ..store import WikiStore, utc_now_iso
-from ..taxonomy import DOMAIN_LABELS
+from ..taxonomy import DOMAIN_LABELS, is_auto_command_noise
 
 
 def _count_cjk_and_words(text: str) -> int:
@@ -70,20 +75,46 @@ def generate_weekly_review(
 ) -> Dict[str, Any]:
     """Generate a structured Weekly Review + ~300-char reflection to `vault/reviews/`."""
     started_at = utc_now_iso()
+    days = max(1, min(int(days), 365))
     today = reference_date or date.today()
     since_day = today - timedelta(days=days)
     since_iso = since_day.isoformat()
     today_iso = today.isoformat()
 
-    san = sanitizer or Sanitizer(
-        extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-        extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-    )
+    san = sanitizer or Sanitizer.from_config(config.sanitizer_cfg)
     llm = llm_client or OptionalLLMClient(
         timeout_seconds=int(config.llm_cfg.get("timeout_seconds", 45)),
         sanitizer=san,
+        store=store,
     )
-    use_llm = mode == "llm" and llm.available
+    if llm.store is None:
+        llm.store = store
+
+    mode_info = llm.resolve_mode(mode)
+    requested_mode = mode_info["requested_mode"] or "local"
+    effective_mode = mode_info["effective_mode"] or "local"
+    fallback_reason = mode_info["fallback_reason"]
+    use_llm = effective_mode == "llm"
+
+    page_id = f"review/weekly-{today_iso}"
+    rel_path = f"reviews/weekly-{today_iso}.md"
+    out_file = config.vault_dir / rel_path
+    existing_info = inspect_existing_vault_file(out_file)
+    if existing_info and existing_info["is_protected"]:
+        rec, out_lks = build_page_record_from_disk(
+            existing_info, config.vault_dir, "review", today_iso
+        )
+        store.upsert_wiki_page(rec, outgoing_links=out_lks)
+        return {
+            "page_id": rec["page_id"],
+            "file_path": str(out_file),
+            "period": f"{since_iso} ~ {today_iso}",
+            "reflection": rec["description"],
+            "reflection_chars": _count_cjk_and_words(rec["description"]),
+            "active_themes_count": 0,
+            "recent_sources_count": rec["sources_count"],
+            "preserved_human": True,
+        }
 
     sources = store.list_sources()
     recent_sources = [
@@ -94,10 +125,17 @@ def generate_weekly_review(
 
     recent_posts = [s for s in recent_sources if s["source_kind"].startswith("aster_")]
     recent_inbox = [s for s in recent_sources if s["source_kind"].startswith("inbox_")]
-    recent_exp = [s for s in recent_sources if s["source_kind"].startswith("experience")]
-    all_exp = [s for s in sources if s["source_kind"].startswith("experience")]
+    recent_exp = [
+        s
+        for s in recent_sources
+        if s["source_kind"].startswith("experience") and not is_auto_command_noise(s)
+    ]
+    all_exp = [
+        s
+        for s in sources
+        if s["source_kind"].startswith("experience") and not is_auto_command_noise(s)
+    ]
 
-    # Git clusters active in window (prefer 7d hits, fall back to 30d clusters)
     git_clusters = [s for s in sources if s["source_kind"] == "git_theme_cluster"]
     active_themes: List[Dict[str, Any]] = []
     for gc in git_clusters:
@@ -141,7 +179,6 @@ def generate_weekly_review(
     patterns = store.list_wiki_pages(page_type="pattern")
     decisions = store.list_wiki_pages(page_type="decision")
 
-    # Compose ~300-char personal reflection
     reflection = _compose_local_reflection(
         days=days,
         top_themes=active_themes,
@@ -169,7 +206,6 @@ def generate_weekly_review(
 
     reflection = san.sanitize_text(reflection).text
 
-    # Select top linked concepts & decisions
     recent_concepts = sorted(concepts, key=lambda c: (c["updated_at"], c["sources_count"]), reverse=True)[:5]
     top_patterns = sorted(patterns, key=lambda p: p["sources_count"], reverse=True)[:4]
     top_decisions = decisions[:3]
@@ -181,39 +217,18 @@ def generate_weekly_review(
             "date": (s.get("published_at") or s.get("updated_at") or today_iso)[:10],
             "kind": s["source_kind"],
         }
-        for s in (recent_posts + recent_inbox + [gc for gc in git_clusters[:4]] + (recent_exp or all_exp[:4]))[:10]
+        for s in (recent_posts + recent_inbox + git_clusters[:4] + (recent_exp or all_exp[:4]))[:10]
     ]
 
     link_strings: List[str] = []
     out_links: List[Dict[str, Any]] = []
-    page_id = f"review/weekly-{today_iso}"
     for p in recent_concepts + top_patterns[:3] + top_decisions[:2]:
         link_strings.append(f"[[{p['page_id']}|{p['title']}]]")
-        out_links.append({"source_page_id": page_id, "target_page_id": p["page_id"], "relation": "reviews", "weight": 1.5})
-
-    fm = _format_frontmatter(
-        {
-            "okf_version": "0.2",
-            "type": "Review",
-            "id": page_id,
-            "slug": f"weekly-{today_iso}",
-            "title": f"周度工程复盘与个人感悟（{since_iso} ~ {today_iso}）",
-            "description": f"覆盖近 {days} 天的核心突破、踩坑防线、300 字个人感悟与下周聚焦建议。",
-            "domain": "general-engineering",
-            "tags": ["周报", "复盘", "个人感悟", f"{days}d"],
-            "status": "active",
-            "confidence": "high",
-            "sources_count": len(provenance),
-            "updated_at": today_iso,
-            "last_verified": today_iso,
-            "provenance": provenance[:6],
-            "links": link_strings,
-        }
-    )
+        out_links.append(
+            {"source_page_id": page_id, "target_page_id": p["page_id"], "relation": "reviews", "weight": 1.5}
+        )
 
     lines = [
-        fm,
-        "",
         f"# 周度工程复盘与个人感悟（{since_iso} ~ {today_iso}）",
         "",
         f"> **复盘窗口**：近 {days} 天 ｜ **活跃来源**：{len(recent_sources)} 份 ｜ **知识库规模**：{len(concepts)} 概念 / {len(patterns)} 模式 / {len(decisions)} 决策 ｜ **累计脱敏拦截**：{stats['total_sanitized_redactions']} 处",
@@ -229,7 +244,7 @@ def generate_weekly_review(
     ]
 
     if active_themes:
-        lines.append("### 高频工程演进主题")
+        lines.extend(["### 高频工程演进主题", ""])
         for t in active_themes[:5]:
             dom_label = DOMAIN_LABELS.get(t["domain"], t["domain"])
             lines.append(
@@ -240,13 +255,13 @@ def generate_weekly_review(
         lines.append("")
 
     if recent_posts:
-        lines.append("### 公开技术文章与项目发布")
+        lines.extend(["### 公开技术文章与项目发布", ""])
         for p in recent_posts:
             lines.append(f"- `{p['published_at']}` **{p['title']}** — {p['summary'][:100]}")
         lines.append("")
 
     if recent_inbox:
-        lines.append("### 个人思考与 Inbox 笔记沉淀")
+        lines.extend(["### 个人思考与 Inbox 笔记沉淀", ""])
         for n in recent_inbox:
             lines.append(f"- `{n['published_at']}` **{n['title']}** — {n['summary'][:100]}")
         lines.append("")
@@ -255,13 +270,13 @@ def generate_weekly_review(
     pitfall_pool = recent_exp if recent_exp else all_exp[:6]
     if pitfall_pool:
         for e in pitfall_pool[:6]:
-            meta = e.get("metadata") or {}
-            sev = str(meta.get("severity") or "medium").upper()
-            must = str(meta.get("must_check") or e.get("summary") or "").strip()[:140]
+            meta_e = e.get("metadata") or {}
+            sev = str(meta_e.get("severity") or "medium").upper()
+            must = str(meta_e.get("must_check") or e.get("summary") or "").strip()[:140]
             lines.append(f"- `[{sev}]` **{e['title']}**：{must}")
         lines.append("")
     if top_patterns:
-        lines.append("### 已编译的核心工程模式卡片")
+        lines.extend(["### 已编译的核心工程模式卡片", ""])
         for pt in top_patterns:
             lines.append(f"- [[{pt['page_id']}|{pt['title']}]]（{pt['sources_count']} 份来源）")
         lines.append("")
@@ -273,7 +288,6 @@ def generate_weekly_review(
         lines.append(f"- 决策：[[{d['page_id']}|{d['title']}]]")
     lines.append("")
 
-    # Actionable next-week focus
     next_focus: List[str] = []
     if active_themes:
         next_focus.append(
@@ -289,13 +303,30 @@ def generate_weekly_review(
     lines.extend(["## 四、下周聚焦建议", ""])
     for idx, item in enumerate(next_focus, 1):
         lines.append(f"{idx}. {item}")
-    lines.append("")
 
-    body_md = san.sanitize_text("\n".join(lines)).text
-    rel_path = f"reviews/weekly-{today_iso}.md"
-    out_file = config.vault_dir / rel_path
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    out_file.write_text(body_md, encoding="utf-8")
+    auto_body = san.sanitize_text("\n".join(lines)).text
+    meta = {
+        "okf_version": "0.2",
+        "type": "Review",
+        "id": page_id,
+        "slug": f"weekly-{today_iso}",
+        "title": f"周度工程复盘与个人感悟（{since_iso} ~ {today_iso}）",
+        "description": f"覆盖近 {days} 天的核心突破、踩坑防线、300 字个人感悟与下周聚焦建议。",
+        "domain": "general-engineering",
+        "tags": ["周报", "复盘", "个人感悟", f"{days}d"],
+        "status": "active",
+        "confidence": "high",
+        "sources_count": len(provenance),
+        "updated_at": today_iso,
+        "last_verified": today_iso,
+        "provenance": provenance,
+        "links": link_strings,
+    }
+    existing_raw = existing_info["raw"] if existing_info else None
+    body_md, managed_by = compose_partitioned_document(
+        meta, auto_body, existing_markdown=existing_raw
+    )
+    atomic_write_text(out_file, body_md)
 
     store.upsert_wiki_page(
         {
@@ -308,6 +339,8 @@ def generate_weekly_review(
             "tags": ["周报", "复盘", "个人感悟"],
             "status": "active",
             "confidence": "high",
+            "managed_by": managed_by,
+            "locked": False,
             "file_path": rel_path,
             "body_markdown": body_md,
             "provenance": provenance,
@@ -319,12 +352,30 @@ def generate_weekly_review(
         outgoing_links=out_links,
     )
 
+    if use_llm and llm.last_error and llm.api_calls > 0:
+        fallback_reason = f"llm_partial_error({llm.last_error})"
+
+    run_details = {
+        "requested_mode": requested_mode,
+        "effective_mode": effective_mode,
+        "fallback_reason": fallback_reason,
+        "llm_cache_hits": llm.cache_hits,
+        "llm_api_calls": llm.api_calls,
+        "days": days,
+        "file_path": str(out_file),
+        "reflection_chars": _count_cjk_and_words(reflection),
+    }
     store.record_run(
         action="review",
-        mode="llm" if use_llm else "local",
+        mode=effective_mode,
         ingested_count=1,
-        details={"days": days, "file_path": str(out_file), "reflection_chars": _count_cjk_and_words(reflection)},
+        details=run_details,
         started_at=started_at,
+    )
+    store.add_audit_log(
+        event_type="review",
+        summary=f"Generated weekly review ({since_iso} ~ {today_iso}, mode={effective_mode}).",
+        payload=run_details,
     )
 
     return {
@@ -335,4 +386,7 @@ def generate_weekly_review(
         "reflection_chars": _count_cjk_and_words(reflection),
         "active_themes_count": len(active_themes),
         "recent_sources_count": len(recent_sources),
+        "requested_mode": requested_mode,
+        "effective_mode": effective_mode,
+        "fallback_reason": fallback_reason,
     }

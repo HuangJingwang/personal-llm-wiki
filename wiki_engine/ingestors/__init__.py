@@ -22,10 +22,7 @@ def run_all_ingestors(
 ) -> Dict[str, Any]:
     """Execute all configured read-only ingestors with incremental hash tracking."""
     started_at = utc_now_iso()
-    san = sanitizer or Sanitizer(
-        extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-        extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-    )
+    san = sanitizer or Sanitizer.from_config(config.sanitizer_cfg)
 
     per_ingestor: List[Dict[str, Any]] = []
     total_inserted = 0

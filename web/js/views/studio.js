@@ -1,13 +1,14 @@
 /* View 3: Review, Blog Topic Studio & Interactive Pre-PR Pitfalls Checklist
  *
- * Key upgrades:
- * - Weekly Review removes duplicate reflection rendering (spotlight only, stripped from body)
- * - Checklist persists checkbox state by short content hash (immune to recompile reordering)
- * - Checklist adds domain switcher, severity filter, and "Export Checked Markdown"
+ * Upgrades:
+ * - Weekly Review removes duplicate reflection rendering + supports archive selector & 7/14/30d window
+ * - Blog Topic Pool expands table reading container (`wide-table`) to prevent squeezed columns
+ * - Checklist parses inline Markdown on section headings (zero raw backticks!) + keeps hash-keyed checkboxes
+ * - Prevents orphan character wrap on inline sanitization statistics
  */
 
 import { api, escHtml, hashText, showToast } from "../api.js";
-import { renderInlineMarkdown, renderMarkdown } from "../markdown.js";
+import { renderInlineMarkdown, renderMarkdown, wireCodeCopyButtons } from "../markdown.js";
 import { DOMAIN_LABELS, state } from "../state.js";
 
 let onNavigateToWiki = null;
@@ -28,6 +29,16 @@ export async function loadStudio() {
   }
 }
 
+function getActiveReviewDoc() {
+  const reviews = state.studio?.reviews || [];
+  if (!reviews.length) return state.studio?.latest_review || null;
+  if (state.activeReviewId) {
+    const match = reviews.find((r) => r.page_id === state.activeReviewId);
+    if (match) return match;
+  }
+  return reviews[0];
+}
+
 function getActiveChecklistDoc() {
   const checklists = state.studio?.checklists || [];
   const targetSlug = `pitfalls-${state.activeChecklistDomain || "all"}`;
@@ -37,7 +48,8 @@ function getActiveChecklistDoc() {
 export function currentStudioMarkdown() {
   if (!state.studio) return "";
   if (state.studioTab === "review") {
-    return state.studio.latest_review ? state.studio.latest_review.body_markdown : "";
+    const rev = getActiveReviewDoc();
+    return rev ? rev.body_markdown : "";
   }
   if (state.studioTab === "blog") {
     if (state.activeBlogDocId === "pool") {
@@ -62,21 +74,45 @@ function stripDuplicateReflectionSection(rawMd) {
 
 export function renderStudio() {
   const box = document.getElementById("studioContent");
+  const daysSelect = document.getElementById("reviewDaysSelect");
+  if (daysSelect) {
+    daysSelect.classList.toggle("hidden", state.studioTab !== "review");
+    daysSelect.value = String(state.reviewDays || 7);
+  }
   if (!box || !state.studio) return;
 
   if (state.studioTab === "review") {
-    const rev = state.studio.latest_review;
+    const reviews = state.studio.reviews || [];
+    const rev = getActiveReviewDoc();
     if (!rev) {
       box.innerHTML = "<p class='muted'>尚未生成周度复盘，点击上方「重新生成当前工坊」即可生成。</p>";
       return;
     }
+    const archivePicker =
+      reviews.length > 1
+        ? `<div class="outline-switcher">
+            <label class="muted" for="reviewArchiveSelect">复盘归档：</label>
+            <select id="reviewArchiveSelect" class="studio-select">
+              ${reviews
+                .map(
+                  (r) =>
+                    `<option value="${escHtml(r.page_id)}" ${r.page_id === rev.page_id ? "selected" : ""}>${escHtml(r.title)} (${escHtml(r.updated_at)})</option>`
+                )
+                .join("")}
+            </select>
+          </div>`
+        : "";
     const raw = rev.body_no_frontmatter || rev.body_markdown;
     const quoteMatch = raw.match(/##\s*300\s*字个人感悟\s*\n+>\s*([^\n]+)/);
     const spotlight = quoteMatch
       ? `<div class="reflection-spotlight"><strong>300 字个人感悟</strong><br/>${escHtml(quoteMatch[1])}</div>`
       : "";
     const dedupedBody = quoteMatch ? stripDuplicateReflectionSection(raw) : raw;
-    box.innerHTML = `${spotlight}<div class="md-body">${renderMarkdown(dedupedBody)}</div>`;
+    box.innerHTML = `${archivePicker}${spotlight}<div class="md-body">${renderMarkdown(dedupedBody)}</div>`;
+    document.getElementById("reviewArchiveSelect")?.addEventListener("change", (ev) => {
+      state.activeReviewId = ev.target.value;
+      renderStudio();
+    });
   } else if (state.studioTab === "blog") {
     const pool = state.studio.topic_pool;
     const outlines = state.studio.outlines || [];
@@ -90,14 +126,14 @@ export function renderStudio() {
           )
           .join("")}
       </div>`;
-    const doc =
-      state.activeBlogDocId === "pool"
-        ? pool
-        : outlines.find((o) => o.page_id === state.activeBlogDocId) || pool;
+    const isPool = state.activeBlogDocId === "pool";
+    const doc = isPool
+      ? pool
+      : outlines.find((o) => o.page_id === state.activeBlogDocId) || pool;
     box.innerHTML =
       switcher +
       (doc
-        ? `<div class="md-body">${renderMarkdown(doc.body_no_frontmatter || doc.body_markdown)}</div>`
+        ? `<div class="md-body ${isPool ? "wide-table" : ""}">${renderMarkdown(doc.body_no_frontmatter || doc.body_markdown)}</div>`
         : "<p class='muted'>暂无博客选题草稿。</p>");
     box.querySelectorAll("[data-bdoc]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -113,6 +149,8 @@ export function renderStudio() {
     }
     renderInteractiveChecklist(box, chk);
   }
+
+  wireCodeCopyButtons(box, () => showToast("已复制代码块"));
 
   box.querySelectorAll("[data-wikilink]").forEach((a) => {
     a.addEventListener("click", (ev) => {
@@ -175,7 +213,7 @@ function renderInteractiveChecklist(container, doc) {
 
   const sectionsHtml = [];
   if (title) {
-    sectionsHtml.push(`<h1 style="font-family:var(--font-serif);margin-top:0">${escHtml(title)}</h1>`);
+    sectionsHtml.push(`<h1 style="font-family:var(--font-serif);margin-top:0">${renderInlineMarkdown(title)}</h1>`);
   }
 
   let pendingHeading = null;
@@ -185,7 +223,7 @@ function renderInteractiveChecklist(container, doc) {
     } else if (blk.kind === "item") {
       if (sevFilter !== "all" && blk.severity !== sevFilter) continue;
       if (pendingHeading) {
-        sectionsHtml.push(`<h2 style="font-family:var(--font-serif);margin-top:22px">${escHtml(pendingHeading)}</h2>`);
+        sectionsHtml.push(`<h2 style="font-family:var(--font-serif);margin-top:22px">${renderInlineMarkdown(pendingHeading)}</h2>`);
         pendingHeading = null;
       }
       const done = Boolean(savedState[blk.key]);

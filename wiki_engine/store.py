@@ -673,7 +673,91 @@ class WikiStore:
             "last_verified": row["last_verified"],
         }
 
-    # --- Full-Text Search (SQLite FTS5 with AND -> OR graceful fallback) ---
+    # --- Hybrid Search: SQLite FTS5 BM25 + HippoRAG Personalized PageRank (PPR) + RRF (k=60) ---
+
+    @staticmethod
+    def _extract_match_terms(raw_query: str) -> List[str]:
+        terms: List[str] = []
+        seen = set()
+        for m in ASCII_WORD_RE.finditer(raw_query or ""):
+            w = m.group(0).lower()
+            for cand in [w] + [re.sub(r"[^a-z0-9]", "", p) for p in TECH_SEP_RE.split(w)]:
+                if len(cand) >= 2 and cand not in seen:
+                    seen.add(cand)
+                    terms.append(cand)
+        for m in CJK_RUN_RE.finditer(raw_query or ""):
+            run = m.group(0)
+            if run not in seen:
+                seen.add(run)
+                terms.append(run)
+            if len(run) >= 2:
+                for i in range(len(run) - 1):
+                    bg = run[i : i + 2]
+                    if bg not in seen:
+                        seen.add(bg)
+                        terms.append(bg)
+        return terms[:12]
+
+    @staticmethod
+    def _run_personalized_pagerank(
+        conn: sqlite3.Connection,
+        seed_weights: Dict[str, float],
+        alpha: float = 0.5,
+        iterations: int = 12,
+    ) -> Tuple[Dict[str, float], Dict[str, List[str]]]:
+        """HippoRAG-inspired Personalized PageRank (PPR) over bidirectional wiki_links."""
+        if not seed_weights:
+            return {}, {}
+        rows = conn.execute(
+            "SELECT source_page_id, target_page_id, weight FROM wiki_links"
+        ).fetchall()
+        if not rows:
+            return {}, {}
+
+        adj: Dict[str, List[Tuple[str, float]]] = {}
+        nodes: set = set(seed_weights.keys())
+        for r in rows:
+            s = r["source_page_id"]
+            t = r["target_page_id"]
+            w = max(0.1, float(r["weight"] or 1.0))
+            if s == t:
+                continue
+            nodes.add(s)
+            nodes.add(t)
+            adj.setdefault(s, []).append((t, w))
+            adj.setdefault(t, []).append((s, w))
+
+        total_seed = sum(max(0.01, v) for v in seed_weights.values())
+        teleport = {pid: max(0.01, v) / total_seed for pid, v in seed_weights.items()}
+        scores = {n: teleport.get(n, 0.0) for n in nodes}
+
+        out_sum = {n: sum(w for _, w in adj.get(n, [])) for n in nodes}
+
+        for _ in range(iterations):
+            next_scores = {n: alpha * teleport.get(n, 0.0) for n in nodes}
+            for u, nbrs in adj.items():
+                su = scores.get(u, 0.0)
+                if su <= 0.0:
+                    continue
+                denom = out_sum.get(u, 0.0)
+                if denom <= 0.0:
+                    continue
+                share = (1.0 - alpha) * su / denom
+                for v, w in nbrs:
+                    next_scores[v] = next_scores.get(v, 0.0) + share * w
+            scores = next_scores
+
+        # Track which seed nodes connect to each non-seed neighbor (1-hop explanation)
+        seed_set = set(seed_weights.keys())
+        via_seeds: Dict[str, List[str]] = {}
+        for s in seed_set:
+            for nbr, _ in adj.get(s, []):
+                if nbr not in seed_set:
+                    via_seeds.setdefault(nbr, [])
+                    if s not in via_seeds[nbr]:
+                        via_seeds[nbr].append(s)
+
+        return scores, via_seeds
 
     def search(
         self,
@@ -682,14 +766,23 @@ class WikiStore:
         limit: int = 20,
         include_sources: bool = True,
     ) -> Dict[str, Any]:
-        """Millisecond SQLite FTS5 search over compiled Wiki pages & sanitized sources."""
+        """Hybrid SQLite FTS5 BM25 + HippoRAG Personalized PageRank (PPR) + RRF search."""
         q = (query or "").strip()
         if not q:
-            return {"query": q, "wiki_hits": [], "source_hits": [], "match_mode": "empty"}
+            return {
+                "query": q,
+                "match_mode": "empty",
+                "match_terms": [],
+                "wiki_hits": [],
+                "graph_related": [],
+                "source_hits": [],
+            }
 
         fts_and = build_fts_query(q, operator="AND")
         fts_or = build_fts_query(q, operator="OR")
+        match_terms = self._extract_match_terms(q)
         wiki_hits: List[Dict[str, Any]] = []
+        graph_related: List[Dict[str, Any]] = []
         source_hits: List[Dict[str, Any]] = []
         match_mode = "fts_and"
 
@@ -796,6 +889,72 @@ class WikiStore:
                         }
                     )
 
+            # Graph-Augmented Retrieval: Personalized PageRank (PPR) + Reciprocal Rank Fusion (RRF, k=60)
+            if wiki_hits:
+                seed_weights = {
+                    h["page_id"]: max(0.1, float(h["score"]) + 1.0)
+                    for h in wiki_hits[:6]
+                }
+                ppr_scores, via_seeds = self._run_personalized_pagerank(conn, seed_weights)
+                if ppr_scores:
+                    ppr_order = sorted(ppr_scores.items(), key=lambda kv: -kv[1])
+                    ppr_rank_map = {pid: idx + 1 for idx, (pid, _) in enumerate(ppr_order)}
+                    rrf_k = 60.0
+                    for idx, h in enumerate(wiki_hits):
+                        bm25_rrf = 1.0 / (rrf_k + idx + 1)
+                        ppr_rank = ppr_rank_map.get(h["page_id"])
+                        ppr_rrf = (0.45 / (rrf_k + ppr_rank)) if ppr_rank else 0.0
+                        h["ppr_score"] = round(ppr_scores.get(h["page_id"], 0.0), 4)
+                        h["hybrid_score"] = round((bm25_rrf + ppr_rrf) * 1000.0, 3)
+
+                    wiki_hits.sort(key=lambda h: (-h.get("hybrid_score", 0.0), -h.get("score", 0.0)))
+
+                    hit_ids = {h["page_id"] for h in wiki_hits}
+                    title_by_id = {h["page_id"]: h["title"] for h in wiki_hits}
+                    candidate_ids = [
+                        pid
+                        for pid, sc in ppr_order
+                        if pid not in hit_ids and sc >= 0.015
+                    ][:8]
+                    if candidate_ids:
+                        placeholders = ",".join("?" for _ in candidate_ids)
+                        sql_rel = (
+                            f"SELECT page_id, page_type, slug, title, description, domain, tags_json, "
+                            f"sources_count, updated_at FROM wiki_pages WHERE page_id IN ({placeholders})"
+                        )
+                        rel_params: List[Any] = list(candidate_ids)
+                        if page_type:
+                            sql_rel += " AND page_type = ?"
+                            rel_params.append(page_type)
+                        rel_rows = {
+                            r["page_id"]: r
+                            for r in conn.execute(sql_rel, rel_params).fetchall()
+                        }
+                        for pid in candidate_ids:
+                            r = rel_rows.get(pid)
+                            if not r:
+                                continue
+                            v_titles = [
+                                title_by_id[s] for s in via_seeds.get(pid, []) if s in title_by_id
+                            ][:2]
+                            graph_related.append(
+                                {
+                                    "page_id": r["page_id"],
+                                    "page_type": r["page_type"],
+                                    "slug": r["slug"],
+                                    "title": r["title"],
+                                    "description": r["description"],
+                                    "domain": r["domain"],
+                                    "tags": json.loads(r["tags_json"] or "[]"),
+                                    "sources_count": r["sources_count"],
+                                    "updated_at": r["updated_at"],
+                                    "ppr_score": round(ppr_scores.get(pid, 0.0), 4),
+                                    "via_titles": v_titles,
+                                }
+                            )
+                            if len(graph_related) >= 5:
+                                break
+
             if include_sources:
                 s_rows = _query_sources_fts(conn, fts_and)
                 if not s_rows and fts_or and fts_or != fts_and:
@@ -818,7 +977,9 @@ class WikiStore:
         return {
             "query": q,
             "match_mode": match_mode,
+            "match_terms": match_terms,
             "wiki_hits": wiki_hits,
+            "graph_related": graph_related,
             "source_hits": source_hits,
         }
 

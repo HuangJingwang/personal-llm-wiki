@@ -45,6 +45,8 @@ from .generators.pitfalls_checklist import validate_checklist_domain
 from .ingestors import run_all_ingestors
 from .ingestors.inbox_ingestor import InboxIngestor
 from .linter import lint_wiki
+from .llm_client import OptionalLLMClient
+from .rag_export import ask_wiki, build_context_pack, build_llms_txt
 from .sanitizer import Sanitizer
 from .store import WikiStore, utc_now_iso
 from .taxonomy import DOMAIN_LABELS
@@ -55,6 +57,16 @@ FRONTMATTER_STRIP_RE = re.compile(r"^---\s*\n[\s\S]*?\n---\s*\n?")
 MAX_JSON_BODY_BYTES = 1_048_576  # 1 MiB
 CSRF_HEADER_NAME = "X-Wiki-Client"
 CSRF_HEADER_VALUE = "workbench"
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'"
+)
 
 
 def _extract_hostname(host_header: str) -> str:
@@ -155,13 +167,31 @@ def create_server(
         def log_message(self, fmt: str, *args: Any) -> None:  # pragma: no cover - quiet logs
             pass
 
+        def _send_security_headers(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", CSP_POLICY)
+
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _send_text(
+            self, text: str, content_type: str = "text/plain; charset=utf-8", status: int = HTTPStatus.OK
+        ) -> None:
+            raw = text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self._send_security_headers()
             self.end_headers()
             self.wfile.write(raw)
 
@@ -192,7 +222,7 @@ def create_server(
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(content)))
-            self.send_header("X-Content-Type-Options", "nosniff")
+            self._send_security_headers()
             self.end_headers()
             self.wfile.write(content)
 
@@ -304,10 +334,39 @@ def create_server(
             if path == "/api/stats":
                 stats = store.get_stats()
                 lint_rep = _get_cached_lint()
+                llm_probe = OptionalLLMClient(sanitizer=san, store=store)
                 stats["health_score"] = lint_rep["health_score"]
                 stats["lint_summary"] = lint_rep["summary"]
                 stats["wiki_title"] = config.wiki_title
+                stats["llm_configured"] = llm_probe.available
+                stats["llm_model"] = llm_probe.model if llm_probe.available else ""
                 self._send_json(stats)
+                return
+
+            if path in ("/api/llms.txt", "/llms.txt"):
+                text = build_llms_txt(config, store)
+                fmt = (qs.get("format", [""])[0] or "").strip().lower()
+                if fmt == "json":
+                    self._send_json({"content": text, "char_count": len(text)})
+                else:
+                    self._send_text(text, "text/plain; charset=utf-8")
+                return
+
+            if path == "/api/export/context-pack":
+                pid = (qs.get("page", [""])[0] or "").strip() or None
+                dom = (qs.get("domain", [""])[0] or "").strip() or None
+                raw_max = qs.get("max_chars", ["16000"])[0]
+                try:
+                    max_chars = _parse_int_strict(raw_max, "max_chars", default=16000, lo=2000, hi=60000)
+                    if dom and dom != "all":
+                        dom = validate_checklist_domain(dom)
+                    pack = build_context_pack(
+                        config, store, page_id=pid, domain=dom, max_chars=max_chars
+                    )
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(pack)
                 return
 
             if path == "/api/graph":
@@ -476,6 +535,15 @@ def create_server(
                     pit = generate_pitfalls_checklist(config, store, sanitizer=san)
                     lint_rep = lint_wiki(config, store, san)
                     compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
+                    store.add_audit_log(
+                        event_type="distill",
+                        summary=(
+                            f"Full distillation completed (mode={mode}, days={days}): "
+                            f"{comp['concepts']} concepts, {comp['patterns']} patterns, "
+                            f"{comp['decisions']} decisions, final health={lint_rep['health_score']}/100."
+                        ),
+                        payload={"health_score": lint_rep["health_score"], "mode": mode, "days": days},
+                    )
                     _invalidate_lint_cache()
                     self._send_json(
                         {
@@ -493,6 +561,55 @@ def create_server(
                     )
                 finally:
                     write_lock.release()
+                return
+
+            if path == "/api/actions/lint":
+                if not write_lock.acquire(blocking=False):
+                    self._send_json(
+                        {"error": "Another write task is already in progress."},
+                        HTTPStatus.CONFLICT,
+                    )
+                    return
+                try:
+                    _invalidate_lint_cache()
+                    compiler = WikiCompiler(config, store, san)
+                    lint_rep = lint_wiki(config, store, san)
+                    compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
+                    lint_rep = lint_wiki(config, store, san)
+                    store.add_audit_log(
+                        event_type="lint",
+                        summary=(
+                            f"Manual Wiki Lint completed: health={lint_rep['health_score']}/100 "
+                            f"(broken={lint_rep['summary']['broken_links']}, "
+                            f"leaks={lint_rep['summary']['sanitization_leaks']}, "
+                            f"issues={lint_rep['summary']['total_issues']})."
+                        ),
+                        payload={"health_score": lint_rep["health_score"], "summary": lint_rep["summary"]},
+                    )
+                    _invalidate_lint_cache()
+                    self._send_json({"ok": True, "lint": lint_rep})
+                finally:
+                    write_lock.release()
+                return
+
+            if path == "/api/ask":
+                question = str(body.get("question") or "").strip()
+                mode = str(body.get("mode") or "local").strip().lower()
+                if mode not in ("local", "llm"):
+                    self._send_json({"error": "Invalid mode. Use 'local' or 'llm'."}, HTTPStatus.BAD_REQUEST)
+                    return
+                if not question:
+                    self._send_json({"error": "Missing 'question'."}, HTTPStatus.BAD_REQUEST)
+                    return
+                if len(question) > 600:
+                    self._send_json({"error": "Question too long (max 600 chars)."}, HTTPStatus.BAD_REQUEST)
+                    return
+                try:
+                    res = ask_wiki(config, store, question, sanitizer=san, mode=mode)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(res)
                 return
 
             if path == "/api/actions/generate":

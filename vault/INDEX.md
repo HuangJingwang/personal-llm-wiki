@@ -16,7 +16,7 @@ health_score: 96
 
 | 指标 | 数值 |
 |---|---|
-| 原始入库来源（已增量哈希追踪） | 109 份 |
+| 原始入库来源（已增量哈希追踪） | 110 份 |
 | 脱敏清洗拦截总计 | 129 处 |
 | 核心概念卡片 (`concepts/`) | 20 篇 |
 | 工程模式 / 反模式卡片 (`patterns/`) | 9 篇 |
@@ -33,8 +33,8 @@ health_score: 96
 - [[concept/llm-evaluation-and-replayer|LLM & Voice Agent 自动化评测体系]] (`testing-qa` · 8 份来源 · 最近活跃 `2026-12-27`)
 - [[concept/jvm-concurrency-and-zgc|Modern Java (JDK 21)、虚拟线程与分代 ZGC]] (`backend-distributed` · 8 份来源 · 最近活跃 `2026-12-07`)
 - [[concept/openfga-and-rebac-auth|ReBAC 关系权限模型与 OpenFGA 实战]] (`security-auth` · 8 份来源 · 最近活跃 `2025-04-15`)
+- [[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]] (`knowledge-architecture` · 6 份来源 · 最近活跃 `2026-12-27`)
 - [[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]] (`backend-distributed` · 6 份来源 · 最近活跃 `2026-12-04`)
-- [[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]] (`knowledge-architecture` · 5 份来源 · 最近活跃 `2026-12-26`)
 - [[concept/pulsar-and-event-streaming|Apache Pulsar、BookKeeper 与高性能消息队列]] (`backend-distributed` · 5 份来源 · 最近活跃 `2026-12-07`)
 - [[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]] (`backend-distributed` · 4 份来源 · 最近活跃 `2026-12-27`)
 - [[concept/security-and-sanitization|研发安全边界与敏感信息脱敏治理]] (`security-auth` · 4 份来源 · 最近活跃 `2026-12-16`)
@@ -64,7 +64,7 @@ health_score: 96
 - [[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]] (`ai-agent` · 17 份来源)
 - [[decision/adr-anti-bypass-high-fidelity-qa|ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则]] (`testing-qa` · 8 份来源)
 - [[decision/adr-openfga-rebac-over-opa|ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎]] (`security-auth` · 8 份来源)
-- [[decision/adr-okf-llm-wiki-over-pure-rag|ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG]] (`knowledge-architecture` · 5 份来源)
+- [[decision/adr-okf-llm-wiki-over-pure-rag|ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG]] (`knowledge-architecture` · 6 份来源)
 - [[decision/adr-deterministic-grounding-over-post-regex|ADR：移除后置正则语义裁判，转向确定性 Grounding 与自动化 Evals]] (`ai-agent` · 4 份来源)
 - [[decision/adr-event-driven-screen-capture|ADR：共享屏幕多模态理解采用事件驱动抽帧而非固定频率截屏]] (`ai-agent` · 2 份来源)
 

@@ -1,15 +1,52 @@
-/* View 4: Audit, Sanitizer Breakdown, Clickable Lint Issues & Audit Logs */
+/* View 4: Audit, Sanitizer Breakdown, Filterable Lint Issues (Markdown parsed) & Audit Logs */
 
 import { api, escHtml, showToast } from "../api.js";
+import { renderInlineMarkdown } from "../markdown.js";
 import { state } from "../state.js";
 
 let onNavigateToWiki = null;
+let onRefreshHealth = null;
+let auditControlsWired = false;
 
-export function configureAuditCallbacks({ openWikiCallback }) {
+export function configureAuditCallbacks({ openWikiCallback, refreshHealthCallback }) {
   onNavigateToWiki = openWikiCallback;
+  onRefreshHealth = refreshHealthCallback;
+}
+
+function wireAuditControls() {
+  if (auditControlsWired) return;
+  auditControlsWired = true;
+
+  document.querySelectorAll("#lintSeverityFilters [data-lint-sev]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.lintSeverityFilter = btn.dataset.lintSev;
+      document.querySelectorAll("#lintSeverityFilters [data-lint-sev]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.lintSev === state.lintSeverityFilter);
+      });
+      renderAudit();
+    });
+  });
+
+  document.getElementById("runLintBtn")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "巡检中...";
+    try {
+      const res = await api("/api/actions/lint", { method: "POST", body: JSON.stringify({}) });
+      await loadAudit();
+      if (onRefreshHealth) await onRefreshHealth();
+      showToast(`健康巡检完成：${res.lint.health_score}/100（${res.lint.summary.total_issues} 条提示）`);
+    } catch (err) {
+      showToast(`健康巡检失败：${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "重新运行巡检";
+    }
+  });
 }
 
 export async function loadAudit() {
+  wireAuditControls();
   try {
     state.audit = await api("/api/audit");
     renderAudit();
@@ -20,6 +57,7 @@ export async function loadAudit() {
 
 export function renderAudit() {
   if (!state.audit) return;
+  wireAuditControls();
   const { stats, lint, runs, logs } = state.audit;
 
   document.getElementById("auditKpis").innerHTML = `
@@ -57,7 +95,7 @@ export function renderAudit() {
         .map(
           ([cat, count]) => `
       <div class="bar-row">
-        <div class="bar-row-top"><span><code>${escHtml(cat)}</code></span><strong>${count} 处</strong></div>
+        <div class="bar-row-top"><span><code>${escHtml(cat)}</code></span><strong class="nowrap">${count} 处</strong></div>
         <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, (count / maxRed) * 100)}%"></div></div>
       </div>`
         )
@@ -68,9 +106,14 @@ export function renderAudit() {
   scoreBadge.textContent = `${lint.health_score} / 100`;
   scoreBadge.className = `badge ${lint.health_score >= 90 ? "badge-ok" : lint.health_score >= 70 ? "badge-warn" : "badge-danger"}`;
 
+  const sevFilter = state.lintSeverityFilter || "all";
+  const allIssues = lint.issues || [];
+  const filteredIssues =
+    sevFilter === "all" ? allIssues : allIssues.filter((i) => i.severity === sevFilter);
+
   const issBox = document.getElementById("lintIssuesList");
-  issBox.innerHTML = lint.issues.length
-    ? lint.issues
+  issBox.innerHTML = filteredIssues.length
+    ? filteredIssues
         .map(
           (i) => `
       <div class="issue-item ${escHtml(i.severity)}">
@@ -80,15 +123,17 @@ export function renderAudit() {
             ? `<button class="issue-page-btn" data-audit-page="${escHtml(i.page_id)}" title="点击跳转到 Wiki 卡片">${escHtml(i.page_id)}</button>`
             : ""
         }
-        — ${escHtml(i.message)}
+        — <span class="issue-msg">${renderInlineMarkdown(i.message)}</span>
       </div>`
         )
         .join("")
-    : "<div class='issue-item info'>全部巡检通过，无异常。</div>";
+    : `<div class='issue-item info'>${allIssues.length ? "当前严重度筛选下无异常条目。" : "全部巡检通过，无异常。"}</div>`;
 
-  issBox.querySelectorAll("[data-audit-page]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (onNavigateToWiki) onNavigateToWiki(btn.dataset.auditPage);
+  issBox.querySelectorAll("[data-audit-page], [data-wikilink]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const pid = el.dataset.auditPage || el.dataset.wikilink;
+      if (onNavigateToWiki && pid) onNavigateToWiki(pid);
     });
   });
 
@@ -105,9 +150,9 @@ export function renderAudit() {
         <td><code>#${r.run_id}</code></td>
         <td><strong>${escHtml(r.action)}</strong></td>
         <td><code>${escHtml(modeLabel)}</code></td>
-        <td>+${r.ingested_count} / ~${r.updated_count} / =${r.skipped_count}</td>
+        <td class="nowrap">+${r.ingested_count} / ~${r.updated_count} / =${r.skipped_count}</td>
         <td>${r.total_redactions}</td>
-        <td><code>${escHtml(r.finished_at)}</code></td>
+        <td class="nowrap"><code>${escHtml(r.finished_at)}</code></td>
       </tr>`;
     })
     .join("");
@@ -124,7 +169,7 @@ export function renderAudit() {
           <div class="issue-item info">
             <strong>[${escHtml(lg.event_type)}]</strong>
             <span class="muted">${escHtml(lg.created_at)}</span><br/>
-            ${escHtml(lg.summary)}
+            <span class="issue-msg">${renderInlineMarkdown(lg.summary)}</span>
           </div>`
             )
             .join("")

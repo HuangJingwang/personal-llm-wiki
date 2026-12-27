@@ -97,6 +97,54 @@ class TestStoreAndFTS(unittest.TestCase):
         self.assertEqual(len(fetched["backlinks"]), 1)
         self.assertEqual(fetched["backlinks"][0]["source_page_id"], "pattern/fg-bg")
 
+    def test_hybrid_ppr_multihop_surfaces_linked_neighbor(self) -> None:
+        pages = [
+            {
+                "page_id": "concept/anchor",
+                "page_type": "concept",
+                "slug": "anchor",
+                "title": "AlphaAnchor Core",
+                "description": "Contains unique keyword QuasarToken",
+                "domain": "ai-agent",
+                "tags": ["quasar"],
+                "file_path": "concepts/anchor.md",
+                "body_markdown": "# AlphaAnchor\nQuasarToken primary architecture.",
+                "provenance": [{"source_id": "s1", "title": "S1", "date": "2026-12-20", "kind": "inbox_note"}],
+                "links": ["[[pattern/connected-guardrail]]"],
+                "sources_count": 2,
+                "updated_at": "2026-12-20",
+                "last_verified": "2026-12-27",
+            },
+            {
+                "page_id": "pattern/connected-guardrail",
+                "page_type": "pattern",
+                "slug": "connected-guardrail",
+                "title": "Connected Guardrail Defense",
+                "description": "Linked neighbor without the lexical keyword",
+                "domain": "ai-agent",
+                "tags": ["guardrail"],
+                "file_path": "patterns/connected-guardrail.md",
+                "body_markdown": "# Connected Guardrail\nPurely structural neighbor for multi-hop recall.",
+                "provenance": [{"source_id": "s2", "title": "S2", "date": "2026-12-21", "kind": "inbox_note"}],
+                "links": ["[[concept/anchor]]"],
+                "sources_count": 2,
+                "updated_at": "2026-12-21",
+                "last_verified": "2026-12-27",
+            },
+        ]
+        links = [
+            {"source_page_id": "concept/anchor", "target_page_id": "pattern/connected-guardrail", "relation": "has_pattern", "weight": 2.5},
+        ]
+        self.store.replace_wiki_pages_by_types(("concept", "pattern"), pages, links)
+
+        res = self.store.search("QuasarToken")
+        self.assertEqual([h["page_id"] for h in res["wiki_hits"]], ["concept/anchor"])
+        self.assertIn("hybrid_score", res["wiki_hits"][0])
+        self.assertIn("quasartoken", res["match_terms"])
+        ppr_ids = [g["page_id"] for g in res["graph_related"]]
+        self.assertIn("pattern/connected-guardrail", ppr_ids)
+        self.assertIn("AlphaAnchor Core", res["graph_related"][0]["via_titles"])
+
     def test_batch_source_upsert_rowid_fts_cleanup_and_llm_cache(self) -> None:
         batch = [
             {

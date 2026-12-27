@@ -4,7 +4,7 @@ type: "Draft"
 id: "draft/blog-topic-pool"
 slug: "blog-topic-pool"
 title: "个人博客高复利选题池（空白主题分析）"
-description: "交叉比对近 30 天高频工程主题、脱敏经验包与已发布的 63 篇 Aster 文章，识别高含金量未写主题。"
+description: "交叉比对近 30 天高频工程主题、脱敏经验包与已发布的 64 篇 Aster 文章，识别高含金量未写主题。"
 domain: "knowledge-architecture"
 tags: ["博客选题", "practical-tech-writing", "知识空白"]
 status: "active"
@@ -45,7 +45,7 @@ locked: false
 <!-- WIKI:AUTO:START -->
 # 个人博客高复利选题池（空白主题分析）
 
-> **分析基准**：已比对 **63 篇** Aster 已发布文章/项目与近期工程提交主题、经验包及 Inbox 笔记；写作骨架全面对齐 `practical-tech-writing`（问题驱动、直接陈述、重事实与边界、无实测不编数据）。
+> **分析基准**：已比对 **64 篇** Aster 已发布文章/项目与近期工程提交主题、经验包及 Inbox 笔记；写作骨架全面对齐 `practical-tech-writing`（问题驱动、直接陈述、重事实与边界、无实测不编数据）。
 
 ## 优先级选题矩阵
 

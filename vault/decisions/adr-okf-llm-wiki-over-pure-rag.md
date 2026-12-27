@@ -9,8 +9,8 @@ domain: "knowledge-architecture"
 tags: ["ADR", "架构决策", "knowledge-architecture"]
 status: "accepted"
 confidence: "high"
-sources_count: 5
-source_latest_at: "2026-12-26"
+sources_count: 6
+source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
 provenance:
@@ -30,6 +30,10 @@ provenance:
     title: "个人知识复利笔记：从检索增强到编译型 LLM Wiki"
     date: "2026-12-26"
     kind: "inbox_reflection"
+  - source_id: "aster:personal-llm-wiki"
+    title: "Personal OKF / LLM Wiki"
+    date: "2026-12-27"
+    kind: "aster_project"
   - source_id: "aster:juejin-7645208859775418403"
     title: "【AI会议纪要实践】mapReduce、RAG 与结构化输出"
     date: "2026-05-30"
@@ -42,7 +46,7 @@ locked: false
 <!-- WIKI:AUTO:START -->
 # ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG
 
-> **决策状态**：`Accepted` ｜ **领域**：`知识架构与 OKF / RAG` ｜ **依据来源**：5 份
+> **决策状态**：`Accepted` ｜ **领域**：`知识架构与 OKF / RAG` ｜ **依据来源**：6 份
 
 ## 背景与约束 (Context)
 
@@ -80,6 +84,7 @@ locked: false
 | `aster:rag-to-okf-02-part-2` | 从 RAG 到 OKF 0.2：让会议助手用对知识（中） | `aster_post` | `2026-09-17` |
 | `aster:rag-to-okf-02-part-3` | 从 RAG 到 OKF 0.2：让会议助手用对知识（下） | `aster_post` | `2026-09-17` |
 | `inbox:2026-12-26-okf-compounding-reflection` | 个人知识复利笔记：从检索增强到编译型 LLM Wiki | `inbox_reflection` | `2026-12-26` |
+| `aster:personal-llm-wiki` | Personal OKF / LLM Wiki | `aster_project` | `2026-12-27` |
 | `aster:juejin-7645208859775418403` | 【AI会议纪要实践】mapReduce、RAG 与结构化输出 | `aster_post` | `2026-05-30` |
 <!-- WIKI:AUTO:END -->
 

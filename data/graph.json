@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T07:04:56Z",
+  "generated_at": "2026-12-27T07:53:50Z",
   "stats": {
     "nodes": 35,
     "edges": 78,
@@ -242,6 +242,29 @@
       ]
     },
     {
+      "id": "concept/rag-and-okf-wiki",
+      "type": "concept",
+      "slug": "rag-and-okf-wiki",
+      "title": "从 RAG 到 OKF 0.2 与编译型 LLM Wiki",
+      "description": "系统比较传统 RAG、GraphRAG、LightRAG、PageIndex、时序图谱与编译型 LLM Wiki，并以 OKF 0.2 统一元数据、来源溯源与信任信号。",
+      "domain": "knowledge-architecture",
+      "community": "知识架构与 OKF / RAG",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 6,
+      "degree": 7,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "OKF",
+        "LLM Wiki",
+        "RAG",
+        "GraphRAG",
+        "LightRAG",
+        "知识图谱"
+      ]
+    },
+    {
       "id": "concept/database-tx-and-consistency",
       "type": "concept",
       "slug": "database-tx-and-consistency",
@@ -261,29 +284,6 @@
         "一致性",
         "MongoDB",
         "jOOQ"
-      ]
-    },
-    {
-      "id": "concept/rag-and-okf-wiki",
-      "type": "concept",
-      "slug": "rag-and-okf-wiki",
-      "title": "从 RAG 到 OKF 0.2 与编译型 LLM Wiki",
-      "description": "系统比较传统 RAG、GraphRAG、LightRAG、PageIndex、时序图谱与编译型 LLM Wiki，并以 OKF 0.2 统一元数据、来源溯源与信任信号。",
-      "domain": "knowledge-architecture",
-      "community": "知识架构与 OKF / RAG",
-      "confidence": "high",
-      "status": "active",
-      "managed_by": "auto",
-      "sources_count": 5,
-      "degree": 7,
-      "updated_at": "2026-12-26",
-      "tags": [
-        "OKF",
-        "LLM Wiki",
-        "RAG",
-        "GraphRAG",
-        "LightRAG",
-        "知识图谱"
       ]
     },
     {
@@ -584,9 +584,9 @@
       "confidence": "high",
       "status": "accepted",
       "managed_by": "auto",
-      "sources_count": 5,
+      "sources_count": 6,
       "degree": 3,
-      "updated_at": "2026-12-26",
+      "updated_at": "2026-12-27",
       "tags": [
         "ADR",
         "架构决策",

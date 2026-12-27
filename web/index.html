@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Personal OKF / LLM Wiki Workbench</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wiki_theme");
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,7 +21,7 @@
       <span class="brand-mark">OKF</span>
       <div>
         <h1 class="brand-title" id="wikiTitle">Personal OKF / LLM Wiki</h1>
-        <p class="brand-sub">编译型个人知识复利与复盘工作台 · 离线优先 · 强脱敏 · 人机分区</p>
+        <p class="brand-sub">编译型个人知识复利与复盘工作台 · FTS5 + PPR 图谱检索 · 强脱敏 · 人机分区</p>
       </div>
     </div>
 
@@ -24,10 +33,14 @@
     </nav>
 
     <div class="topbar-actions">
-      <span class="health-pill" id="healthPill" title="Wiki Lint 健康分">健康 --</span>
-      <button class="btn btn-secondary" id="newInboxBtn" title="快速记录随笔并写入 inbox/">+ 随笔</button>
-      <button class="btn btn-primary" id="distillBtn" title="重新采集、脱敏、编译并生成复盘与选题">一键蒸馏</button>
-      <button class="btn btn-ghost" id="themeToggle" title="切换亮/暗主题">暗色</button>
+      <button type="button" class="health-pill" id="healthPill" title="点击查看 Wiki Lint 健康巡检">健康 --</button>
+      <button type="button" class="btn btn-secondary cmd-trigger-btn" id="openCmdPaletteBtn" title="打开命令面板或问知识库 (⌘K / Ctrl+K)">
+        问知识库 <kbd>⌘K</kbd>
+      </button>
+      <button type="button" class="btn btn-ghost" id="copyLlmsTxtBtn" title="复制 Agent 可读的 llms.txt 索引">llms.txt</button>
+      <button type="button" class="btn btn-secondary" id="newInboxBtn" title="快速记录随笔并写入 inbox/">+ 随笔</button>
+      <button type="button" class="btn btn-primary" id="distillBtn" title="重新采集、脱敏、编译并生成复盘与选题">一键蒸馏</button>
+      <button type="button" class="btn btn-ghost" id="themeToggle" title="切换亮/暗主题">暗色</button>
     </div>
   </header>
 
@@ -46,7 +59,7 @@
             <button class="btn btn-ghost btn-sm" id="graphZoomOutBtn" title="缩小图谱" aria-label="缩小图谱">−</button>
             <span class="zoom-level" id="graphZoomLabel">100%</span>
             <button class="btn btn-ghost btn-sm" id="graphZoomInBtn" title="放大图谱" aria-label="放大图谱">+</button>
-            <button class="btn btn-ghost btn-sm" id="graphResetViewBtn" title="重置视图">重置视图</button>
+            <button class="btn btn-ghost btn-sm" id="graphResetViewBtn" title="自适应重置视图">重置视图</button>
           </div>
           <div class="graph-meta" id="graphStatsMeta">加载图谱中...</div>
         </div>
@@ -56,29 +69,37 @@
         <div class="graph-main-col">
           <div class="graph-canvas-wrap">
             <svg id="graphSvg" viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet" aria-label="交互式知识图谱"></svg>
+            <div class="graph-tooltip hidden" id="graphTooltip" role="tooltip"></div>
           </div>
-          <div class="graph-legend-bar" id="communityLegend" aria-label="领域社区图例"></div>
+          <div class="graph-legend-bar" id="communityLegend" aria-label="领域社区筛选（点击可聚焦集群）"></div>
         </div>
         <aside class="graph-inspector" id="graphInspector">
           <div class="empty-state">
             <h3>点击任意知识节点</h3>
-            <p>滚轮缩放、拖拽画布平移；点击节点高亮其一跳双向关联网络（不重跑布局），查看 OKF 信任信号与来源溯源，或直接进入 Wiki 深度阅读。</p>
+            <p>滚轮缩放、拖拽画布平移或直接拖动节点；单击高亮一跳关联网络并查看 OKF 信任信号，双击直接进入 Wiki 阅读；点击下方领域标签可按集群聚焦。</p>
           </div>
         </aside>
       </div>
     </section>
 
-    <!-- VIEW 2: Wiki Reader & FTS5 Search -->
+    <!-- VIEW 2: Wiki Reader & Hybrid FTS5 + PPR Search -->
     <section class="view" id="view-wiki" aria-label="Wiki 阅读与检索">
+      <div class="mobile-wiki-bar">
+        <button type="button" class="btn btn-secondary btn-sm" id="mobileWikiDrawerToggle" aria-expanded="false">
+          切换词条目录与检索
+        </button>
+        <span class="mobile-wiki-current muted" id="mobileWikiCurrentTitle">加载中...</span>
+      </div>
+
       <div class="wiki-layout">
-        <aside class="wiki-sidebar">
+        <aside class="wiki-sidebar" id="wikiSidebar">
           <div class="search-box">
             <input
               type="search"
               id="ftsInput"
-              placeholder="FTS5 毫秒检索（支持 json_schema / 中文，按 / 聚焦）"
+              placeholder="FTS5 + PPR 混合检索（支持 json_schema / 中文，按 / 聚焦）"
               autocomplete="off"
-              aria-label="FTS5 全文检索"
+              aria-label="FTS5 与图谱混合检索"
             />
             <span class="search-latency" id="searchLatency"></span>
           </div>
@@ -101,7 +122,7 @@
         <article class="wiki-reader" id="wikiReader">
           <div class="empty-state">
             <h2>选择左侧任意知识卡片</h2>
-            <p>所有页面均为 OKF 0.2 标准 Markdown，支持 <code>[[wikilink]]</code> 点击跳转、来源溯源与 <code>HUMAN</code> 个人批注持久保留。</p>
+            <p>所有页面均为 OKF 0.2 标准 Markdown，支持 <code>[[wikilink]]</code> 点击跳转、一键导出 Agent Context Pack 与 <code>HUMAN</code> 个人批注持久保留。</p>
           </div>
         </article>
 
@@ -131,6 +152,11 @@
           <button class="chip" data-studio="pitfalls">PR 前避坑自查清单</button>
         </div>
         <div class="studio-actions">
+          <select id="reviewDaysSelect" class="studio-select" title="复盘时间窗口" aria-label="复盘时间窗口">
+            <option value="7">近 7 天</option>
+            <option value="14">近 14 天</option>
+            <option value="30">近 30 天</option>
+          </select>
           <button class="btn btn-secondary" id="regenStudioBtn">重新生成当前工坊</button>
           <button class="btn btn-primary" id="copyStudioBtn">一键复制 Markdown</button>
         </div>
@@ -155,7 +181,17 @@
         <section class="panel">
           <div class="panel-head">
             <h3>Wiki Lint 健康巡检</h3>
-            <span class="badge" id="lintScoreBadge">-- / 100</span>
+            <div class="panel-head-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="runLintBtn">重新运行巡检</button>
+              <span class="badge" id="lintScoreBadge">-- / 100</span>
+            </div>
+          </div>
+          <div class="filter-group lint-filter-row" id="lintSeverityFilters">
+            <button type="button" class="mini-pill active" data-lint-sev="all">全部</button>
+            <button type="button" class="mini-pill" data-lint-sev="critical">Critical</button>
+            <button type="button" class="mini-pill" data-lint-sev="error">Error</button>
+            <button type="button" class="mini-pill" data-lint-sev="warning">Warning</button>
+            <button type="button" class="mini-pill" data-lint-sev="info">Info</button>
           </div>
           <div id="lintIssuesList" class="issues-list"></div>
         </section>
@@ -194,6 +230,54 @@
       </div>
     </section>
   </main>
+
+  <!-- Global Command Palette & Grounded Graph-RAG "Ask Wiki" Modal (⌘K / Ctrl+K) -->
+  <div class="modal-backdrop hidden" id="cmdModal" role="dialog" aria-modal="true" aria-labelledby="cmdModalTitle">
+    <div class="modal-card cmd-modal-card">
+      <div class="modal-head">
+        <div class="cmd-mode-tabs" role="tablist" aria-label="命令面板模式">
+          <button type="button" class="chip active" role="tab" aria-selected="true" data-cmd-tab="ask">问知识库 (Graph-RAG)</button>
+          <button type="button" class="chip" role="tab" aria-selected="false" data-cmd-tab="jump">快速跳转与动作</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="closeCmdModalBtn" aria-label="关闭命令面板">✕</button>
+      </div>
+      <h3 id="cmdModalTitle" class="sr-only">命令面板与知识库问答</h3>
+
+      <!-- Mode A: Ask Your Wiki -->
+      <div id="cmdPaneAsk">
+        <form id="askWikiForm" class="ask-form">
+          <input
+            type="text"
+            id="askWikiInput"
+            placeholder="提问你的个人工程知识库（例如：高并发幂等和防线怎么设计？Voice Agent 打断怎么处理？）"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary" id="askWikiSubmitBtn">检索作答</button>
+        </form>
+        <div class="ask-suggestions" id="askSuggestions">
+          <button type="button" class="mini-pill" data-ask-sample="高并发幂等重试和状态机防线有哪些关键取舍？">高并发幂等防线</button>
+          <button type="button" class="mini-pill" data-ask-sample="Voice Agent 低延迟打断与全双工架构要点是什么？">Voice Agent 架构</button>
+          <button type="button" class="mini-pill" data-ask-sample="LLM 结构化输出容错与 Grounding 怎么落地？">LLM 结构化容错</button>
+          <button type="button" class="mini-pill" data-ask-sample="OKF 知识图谱和防退化测试门禁怎么做？">OKF 与测试门禁</button>
+        </div>
+        <div id="askWikiResult" class="ask-result">
+          <p class="muted">基于 SQLite FTS5 BM25 + HippoRAG 风格 Personalized PageRank (PPR) 多跳图谱扩散与 RRF 融合排序，完全离线可用，回答严格附带可点击 <code>[[wikilink]]</code> 证据引用。</p>
+        </div>
+      </div>
+
+      <!-- Mode B: Quick Jump & Actions -->
+      <div id="cmdPaneJump" class="hidden">
+        <input
+          type="search"
+          id="cmdJumpInput"
+          class="cmd-jump-input"
+          placeholder="输入关键词快速跳转卡片、视图或动作（↑↓ 选择，Enter 打开）"
+          autocomplete="off"
+        />
+        <div id="cmdJumpList" class="cmd-jump-list"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Quick Inbox Modal -->
   <div class="modal-backdrop hidden" id="inboxModal" role="dialog" aria-modal="true" aria-labelledby="inboxModalTitle">

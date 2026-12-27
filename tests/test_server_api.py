@@ -64,6 +64,11 @@ class TestWebServerAPI(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status, resp.headers.get("Content-Type", ""), resp.read().decode("utf-8")
 
+    def _get_with_headers(self, path: str, headers: dict | None = None):
+        req = urllib.request.Request(f"{self.base_url}{path}", headers=headers or {}, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, dict(resp.headers.items()), resp.read().decode("utf-8")
+
     def _mutate_json(self, method: str, path: str, payload: dict, extra_headers: dict | None = None, include_csrf: bool = True):
         hdrs = {"Content-Type": "application/json"}
         if include_csrf:
@@ -93,6 +98,7 @@ class TestWebServerAPI(unittest.TestCase):
             "/js/state.js",
             "/js/markdown.js",
             "/js/graph.js",
+            "/js/command_palette.js",
             "/js/views/wiki.js",
             "/js/views/studio.js",
             "/js/views/audit.js",
@@ -167,6 +173,41 @@ class TestWebServerAPI(unittest.TestCase):
         created_src = self.store.get_source(inbox_res["source_id"])
         self.assertIsNotNone(created_src)
         self.assertNotIn("10.0.0.5", created_src["body_markdown"])
+
+        # 7. Security headers, llms.txt, Agent Context Pack, Graph-RAG /api/ask, and /api/actions/lint
+        st_sec, sec_hdrs, _ = self._get_with_headers("/")
+        self.assertEqual(st_sec, 200)
+        self.assertEqual(sec_hdrs.get("X-Frame-Options"), "DENY")
+        self.assertEqual(sec_hdrs.get("Referrer-Policy"), "no-referrer")
+        self.assertIn("default-src 'self'", sec_hdrs.get("Content-Security-Policy", ""))
+
+        st_llms, llms_ct, llms_txt = self._get("/api/llms.txt")
+        self.assertEqual(st_llms, 200)
+        self.assertIn("text/plain", llms_ct)
+        self.assertIn("# HTTP Test Wiki", llms_txt)
+        self.assertIn("vault/", llms_txt)
+
+        st_pack, _, pack_raw = self._get(f"/api/export/context-pack?page={first_id}")
+        self.assertEqual(st_pack, 200)
+        pack = json.loads(pack_raw)
+        self.assertGreaterEqual(pack["included_count"], 1)
+        self.assertGreater(pack["approx_tokens"], 0)
+        self.assertIn("Agent Context Pack", pack["markdown"])
+
+        st_ask, ask_res = self._mutate_json(
+            "POST",
+            "/api/ask",
+            {"question": "json_schema 降级回退怎么处理？", "mode": "local"},
+        )
+        self.assertEqual(st_ask, 200)
+        self.assertEqual(ask_res["mode"], "local")
+        self.assertIn("[[", ask_res["answer_markdown"])
+        self.assertGreaterEqual(len(ask_res["citations_wiki"]), 1)
+
+        st_lint, lint_res = self._mutate_json("POST", "/api/actions/lint", {})
+        self.assertEqual(st_lint, 200)
+        self.assertTrue(lint_res["ok"])
+        self.assertIn("health_score", lint_res["lint"])
 
     def test_security_csrf_host_origin_traversal_and_concurrency_lock(self) -> None:
         # Missing X-Wiki-Client header -> 403

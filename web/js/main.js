@@ -1,11 +1,20 @@
-/* Workbench Main Entrypoint — Native ES Modules + Hash Routing + Quick Inbox Modal */
+/* Workbench Main Entrypoint — Native ES Modules + Hash Routing + Command Palette + Quick Inbox */
 
 import { api, showToast } from "./api.js";
+import { configureCommandPalette, initCommandPalette } from "./command_palette.js";
 import { configureGraphCallbacks, inspectGraphNode, renderGraph, updateGraphHighlight } from "./graph.js";
 import { state } from "./state.js";
 import { configureAuditCallbacks, loadAudit } from "./views/audit.js";
 import { configureStudioCallbacks, currentStudioMarkdown, loadStudio, renderStudio } from "./views/studio.js";
-import { configureWikiCallbacks, initFtsSearch, openWikiPage, renderPageList } from "./views/wiki.js";
+import {
+  configureWikiCallbacks,
+  initFtsSearch,
+  openSourcePreview,
+  openWikiPage,
+  renderPageList,
+  setMobileWikiSidebar,
+  triggerActiveSearch,
+} from "./views/wiki.js";
 
 function setHashQuietly(hashValue) {
   const target = `#${hashValue}`;
@@ -21,7 +30,9 @@ function applyTheme(theme) {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem("wiki_theme") || "light";
+  const saved =
+    localStorage.getItem("wiki_theme") ||
+    (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   applyTheme(saved);
   document.getElementById("themeToggle")?.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -61,6 +72,33 @@ function switchView(viewName, updateHash = true) {
 function navigateToWikiPage(pageId) {
   switchView("wiki", false);
   openWikiPage(pageId, true);
+}
+
+function jumpToGraphNode(nodeId) {
+  state.graphTypeFilter = "all";
+  state.graphDomainFilter = "all";
+  document.querySelectorAll("#graphTypeFilters .chip").forEach((c) => {
+    c.classList.toggle("active", c.dataset.type === "all");
+  });
+  state.selectedNodeId = nodeId;
+  switchView("graph", false);
+  renderGraph(true);
+  updateGraphHighlight();
+  inspectGraphNode(nodeId);
+  setHashQuietly(`graph/node=${encodeURIComponent(nodeId)}`);
+}
+
+async function copyLlmsTxtToClipboard() {
+  try {
+    const resp = await fetch("/api/llms.txt");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    await navigator.clipboard.writeText(text);
+    const lines = text.trim().split("\n").length;
+    showToast(`已复制 llms.txt 索引（${lines} 行，可直接贴入 Agent 上下文）`);
+  } catch (err) {
+    showToast(`复制 llms.txt 失败：${err.message}`);
+  }
 }
 
 function applyLocationHash() {
@@ -118,7 +156,14 @@ async function refreshAll() {
     api("/api/pages"),
   ]);
   document.getElementById("wikiTitle").textContent = stats.wiki_title || "Personal OKF / LLM Wiki";
-  document.getElementById("healthPill").textContent = `健康 ${stats.health_score}/100`;
+  const pill = document.getElementById("healthPill");
+  if (pill) {
+    pill.textContent = `健康 ${stats.health_score}/100`;
+    pill.classList.toggle("warn", stats.health_score < 90 && stats.health_score >= 70);
+    pill.classList.toggle("danger", stats.health_score < 70);
+  }
+  state.llmConfigured = Boolean(stats.llm_configured);
+  state.llmModel = stats.llm_model || "";
   state.graph = graph;
   state.pages = pagesRes.pages || [];
   renderGraph(true);
@@ -130,6 +175,8 @@ async function refreshAll() {
   if (state.view === "audit") await loadAudit();
 }
 
+let openInboxModalFn = null;
+
 function wireInboxModal() {
   const modal = document.getElementById("inboxModal");
   const form = document.getElementById("inboxForm");
@@ -137,6 +184,7 @@ function wireInboxModal() {
     modal?.classList.remove("hidden");
     document.getElementById("inboxTitleInput")?.focus();
   };
+  openInboxModalFn = openModal;
   const closeModal = () => {
     modal?.classList.add("hidden");
   };
@@ -189,6 +237,13 @@ function wireEvents() {
     btn.addEventListener("click", () => switchView(btn.dataset.view, true));
   });
 
+  document.getElementById("healthPill")?.addEventListener("click", () => switchView("audit", true));
+  document.getElementById("copyLlmsTxtBtn")?.addEventListener("click", copyLlmsTxtToClipboard);
+
+  document.getElementById("mobileWikiDrawerToggle")?.addEventListener("click", () => {
+    setMobileWikiSidebar(!state.mobileWikiSidebarOpen);
+  });
+
   document.querySelectorAll("#graphTypeFilters .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       document.querySelectorAll("#graphTypeFilters .chip").forEach((c) => c.classList.remove("active"));
@@ -204,6 +259,7 @@ function wireEvents() {
       pill.classList.add("active");
       state.wikiTypeFilter = pill.dataset.type;
       renderPageList();
+      triggerActiveSearch();
     });
   });
 
@@ -217,14 +273,19 @@ function wireEvents() {
     });
   });
 
+  document.getElementById("reviewDaysSelect")?.addEventListener("change", (ev) => {
+    state.reviewDays = Number(ev.target.value) || 7;
+  });
+
   document.getElementById("distillBtn")?.addEventListener("click", async (ev) => {
     const btn = ev.currentTarget;
     btn.disabled = true;
     btn.textContent = "蒸馏中...";
     try {
+      const mode = state.llmConfigured ? "llm" : "local";
       const res = await api("/api/actions/distill", {
         method: "POST",
-        body: JSON.stringify({ mode: "local", days: 7 }),
+        body: JSON.stringify({ mode, days: state.reviewDays || 7 }),
       });
       await refreshAll();
       await loadStudio();
@@ -243,8 +304,11 @@ function wireEvents() {
   document.getElementById("regenStudioBtn")?.addEventListener("click", async (ev) => {
     const btn = ev.currentTarget;
     const targetMap = { review: "review", blog: "blog-ideas", pitfalls: "pitfalls" };
-    const payload = { target: targetMap[state.studioTab] || "review" };
-    if (state.studioTab === "pitfalls") {
+    const mode = state.llmConfigured ? "llm" : "local";
+    const payload = { target: targetMap[state.studioTab] || "review", mode };
+    if (state.studioTab === "review") {
+      payload.days = state.reviewDays || 7;
+    } else if (state.studioTab === "pitfalls") {
       payload.domain = state.activeChecklistDomain || "all";
     }
     btn.disabled = true;
@@ -253,6 +317,7 @@ function wireEvents() {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      state.activeReviewId = "";
       await loadStudio();
       await refreshAll();
       showToast("已重新生成最新内容");
@@ -293,6 +358,7 @@ configureWikiCallbacks({
   hashSync: setHashQuietly,
   switchToWiki: () => switchView("wiki", true),
   dataMutated: refreshAll,
+  jumpToGraphNode,
 });
 configureStudioCallbacks({
   openWikiCallback: navigateToWikiPage,
@@ -300,11 +366,21 @@ configureStudioCallbacks({
 });
 configureAuditCallbacks({
   openWikiCallback: navigateToWikiPage,
+  refreshHealthCallback: refreshAll,
+});
+configureCommandPalette({
+  openWikiPage: navigateToWikiPage,
+  openSourcePreview,
+  switchView,
+  copyLlmsTxt: copyLlmsTxtToClipboard,
+  openInboxModal: () => openInboxModalFn?.(),
+  refreshAll,
 });
 
 initTheme();
 wireEvents();
 initFtsSearch();
+initCommandPalette();
 refreshAll()
   .then(() => applyLocationHash())
   .catch((err) => showToast(`初始化失败：${err.message}`));

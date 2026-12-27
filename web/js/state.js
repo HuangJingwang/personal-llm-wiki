@@ -4,6 +4,7 @@ export const state = {
   view: "graph",
   graph: null,
   graphTypeFilter: "all",
+  graphDomainFilter: "all",
   selectedNodeId: null,
   pages: [],
   wikiTypeFilter: "",
@@ -11,16 +12,32 @@ export const state = {
   activeSourcePreview: null,
   studio: null,
   studioTab: "review",
+  reviewDays: 7,
+  activeReviewId: "",
   activeBlogDocId: "pool",
   activeChecklistDomain: "all",
   activeChecklistSeverity: "all",
   audit: null,
+  lintSeverityFilter: "all",
+  llmConfigured: false,
+  llmModel: "",
+  mobileWikiSidebarOpen: false,
 };
 
 export const TYPE_COLORS = {
   concept: "var(--concept)",
   pattern: "var(--pattern)",
   decision: "var(--decision)",
+};
+
+export const DOMAIN_COLORS = {
+  "ai-agent": "#2c5f8a",
+  "knowledge-architecture": "#60418c",
+  "backend-distributed": "#a84922",
+  "testing-qa": "#255b43",
+  "frontend-ui": "#b36b00",
+  "security-auth": "#9e2a2b",
+  "general-engineering": "#52606d",
 };
 
 export const TYPE_LABELS = {

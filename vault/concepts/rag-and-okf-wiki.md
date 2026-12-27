@@ -9,8 +9,8 @@ domain: "knowledge-architecture"
 tags: ["OKF", "LLM Wiki", "RAG", "GraphRAG", "LightRAG", "知识图谱"]
 status: "active"
 confidence: "high"
-sources_count: 5
-source_latest_at: "2026-12-26"
+sources_count: 6
+source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
 provenance:
@@ -30,6 +30,10 @@ provenance:
     title: "个人知识复利笔记：从检索增强到编译型 LLM Wiki"
     date: "2026-12-26"
     kind: "inbox_reflection"
+  - source_id: "aster:personal-llm-wiki"
+    title: "Personal OKF / LLM Wiki"
+    date: "2026-12-27"
+    kind: "aster_project"
   - source_id: "aster:juejin-7645208859775418403"
     title: "【AI会议纪要实践】mapReduce、RAG 与结构化输出"
     date: "2026-05-30"
@@ -42,7 +46,7 @@ locked: false
 <!-- WIKI:AUTO:START -->
 # 从 RAG 到 OKF 0.2 与编译型 LLM Wiki
 
-> **领域**：`知识架构与 OKF / RAG` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：5 份 ｜ **最近活跃**：`2026-12-26`
+> **领域**：`知识架构与 OKF / RAG` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：6 份 ｜ **最近活跃**：`2026-12-27`
 
 ## 核心定义与边界
 
@@ -77,6 +81,7 @@ locked: false
 - `2026-09-17` **从 RAG 到 OKF 0.2：让会议助手用对知识（中）** (`aster_post`) — 围绕同样的三个会议问题，完整展开时序知识图谱、PageIndex 和 Agentic RAG 的机制、步骤与适用边界。
 - `2026-09-17` **从 RAG 到 OKF 0.2：让会议助手用对知识（下）** (`aster_post`) — 完整介绍 LLM Wiki 与 OKF 0.2，保留来源、时效和计算核验说明，并结合完整对比表讨论会议助手的组合设计。
 - `2026-12-26` **个人知识复利笔记：从检索增强到编译型 LLM Wiki** (`inbox_reflection`) — 过去写过不少文章，也踩过很多一线工程坑，但这些素材一直分散在博客、项目 commit、排障经验和零散笔记里。每次遇到类似问题，都要重新翻记录或靠记忆回想。
+- `2026-12-27` **Personal OKF / LLM Wiki** (`aster_project`) — 离线优先的编译型个人知识引擎：零第三方核心依赖，自动把博客、工程复盘与随笔脱敏蒸馏为双向链接 Markdown、混合图谱检索（FTS5 + PPR/RRF）与 Agent 可读上下文包。
 
 ## 双向关联网络
 
@@ -98,6 +103,7 @@ locked: false
 | `aster:rag-to-okf-02-part-2` | 从 RAG 到 OKF 0.2：让会议助手用对知识（中） | `aster_post` | `2026-09-17` |
 | `aster:rag-to-okf-02-part-3` | 从 RAG 到 OKF 0.2：让会议助手用对知识（下） | `aster_post` | `2026-09-17` |
 | `inbox:2026-12-26-okf-compounding-reflection` | 个人知识复利笔记：从检索增强到编译型 LLM Wiki | `inbox_reflection` | `2026-12-26` |
+| `aster:personal-llm-wiki` | Personal OKF / LLM Wiki | `aster_project` | `2026-12-27` |
 | `aster:juejin-7645208859775418403` | 【AI会议纪要实践】mapReduce、RAG 与结构化输出 | `aster_post` | `2026-05-30` |
 <!-- WIKI:AUTO:END -->
 

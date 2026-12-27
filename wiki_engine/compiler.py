@@ -399,13 +399,19 @@ class WikiCompiler:
         if use_llm and self.llm_client.last_error and self.llm_client.api_calls > 0:
             fallback_reason = f"llm_partial_error({self.llm_client.last_error})"
 
-        # Step 7: Run linter & atomically write vault/INDEX.md and vault/LOG.md
+        # Step 7: Refresh vault/INDEX.md first so stale links never distort health_score,
+        # then run final linter & atomically write vault/INDEX.md and vault/LOG.md
         from .linter import lint_wiki
 
+        pre_lint = lint_wiki(
+            self.config, self.store, self.sanitizer, reference_date=reference_date
+        )
+        self.write_index_md(pre_lint, today)
         lint_report = lint_wiki(
             self.config, self.store, self.sanitizer, reference_date=reference_date
         )
-        self.write_index_md(lint_report, today)
+        if lint_report["health_score"] != pre_lint["health_score"]:
+            self.write_index_md(lint_report, today)
         self.append_log_md(
             today=today,
             mode=effective_mode,

@@ -1,12 +1,13 @@
 """Wiki Health Linter for Personal OKF / LLM Wiki.
 
 Inspects the compiled Markdown vault and SQLite index for:
-1. Broken [[wikilinks]]
-2. Orphan knowledge nodes (zero incoming and zero outgoing links)
-3. Stale topics (source_latest_at older than `stale_days` threshold)
-4. Missing provenance citations
-5. Sanitization leak audit across every file in `vault/` and `data/graph.json`
-6. Duplicate title / slug collisions
+1. Broken [[wikilinks]] (including across `vault/INDEX.md`)
+2. DB vs Disk consistency (`missing_file_on_disk` & `unindexed_vault_file`)
+3. Orphan knowledge nodes (zero incoming and zero outgoing links)
+4. Stale topics (source_latest_at older than `stale_days` threshold)
+5. Missing provenance citations
+6. Sanitization leak audit across every file in `vault/` and `data/graph.json`
+7. Duplicate title / slug collisions
 """
 
 from __future__ import annotations
@@ -22,7 +23,16 @@ from .store import WikiStore, utc_now_iso
 
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
+FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+VAULT_CONTENT_SUBDIRS = ("concepts", "patterns", "decisions", "reviews", "drafts", "checklists")
+
+
+def _strip_code_for_link_scan(markdown: str) -> str:
+    """Remove fenced and inline code spans so syntax examples like `[[wikilink]]` are ignored."""
+    text = FENCED_CODE_RE.sub("", markdown or "")
+    return INLINE_CODE_RE.sub("", text)
 
 
 def lint_wiki(
@@ -31,39 +41,55 @@ def lint_wiki(
     sanitizer: Optional[Sanitizer] = None,
     reference_date: Optional[date] = None,
 ) -> Dict[str, Any]:
-    """Run all Wiki health checks and compute a 0-100 health score."""
-    san = sanitizer or Sanitizer(
-        extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-        extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-    )
+    """Run all Wiki health checks and compute a transparent 0-100 health score."""
+    san = sanitizer or Sanitizer.from_config(config.sanitizer_cfg)
     today = reference_date or date.today()
     stale_days = config.stale_days
+    vault_dir = config.vault_dir
 
     pages = store.list_wiki_pages()
     valid_ids: Set[str] = {p["page_id"] for p in pages}
     valid_slugs: Set[str] = {p["slug"] for p in pages}
+    indexed_rel_paths: Set[str] = set()
 
     issues: List[Dict[str, Any]] = []
     broken_links = 0
+    missing_files_on_disk = 0
+    unindexed_vault_files = 0
     orphan_pages = 0
     stale_pages = 0
     missing_provenance = 0
     sanitization_leaks = 0
     duplicate_titles = 0
 
-    # Check degree for core knowledge pages
+    # Compute node degrees from wiki_links
     degree: Dict[str, int] = {p["page_id"]: 0 for p in pages}
-    with store._connect() as conn:
-        for row in conn.execute("SELECT source_page_id, target_page_id FROM wiki_links").fetchall():
-            s, t = row["source_page_id"], row["target_page_id"]
-            if s in degree:
-                degree[s] += 1
-            if t in degree:
-                degree[t] += 1
+    for row in store.list_wiki_links():
+        s, t = row["source_page_id"], row["target_page_id"]
+        if s in degree:
+            degree[s] += 1
+        if t in degree:
+            degree[t] += 1
 
-    # Duplicate title check
     seen_titles: Dict[str, str] = {}
     for p in pages:
+        rel_path = (p.get("file_path") or "").replace("\\", "/")
+        if rel_path:
+            indexed_rel_paths.add(rel_path)
+            disk_file = vault_dir / rel_path
+            if not disk_file.exists() or not disk_file.is_file():
+                missing_files_on_disk += 1
+                issues.append(
+                    {
+                        "severity": "error",
+                        "code": "missing_file_on_disk",
+                        "page_id": p["page_id"],
+                        "file": rel_path,
+                        "message": f"SQLite 存在索引记录但磁盘文件缺失：`vault/{rel_path}`",
+                    }
+                )
+
+        # Duplicate title check
         t_norm = p["title"].strip().lower()
         if t_norm in seen_titles and seen_titles[t_norm] != p["page_id"]:
             duplicate_titles += 1
@@ -78,8 +104,8 @@ def lint_wiki(
         else:
             seen_titles[t_norm] = p["page_id"]
 
-        # 1. Broken [[wikilinks]]
-        for m in WIKILINK_RE.finditer(p["body_markdown"] or ""):
+        # 1. Broken [[wikilinks]] in indexed pages (ignoring code spans)
+        for m in WIKILINK_RE.finditer(_strip_code_for_link_scan(p["body_markdown"] or "")):
             target = m.group(1).strip()
             if target not in valid_ids and target not in valid_slugs:
                 broken_links += 1
@@ -137,8 +163,47 @@ def lint_wiki(
                         }
                     )
 
-    # 5. Vault & Graph Sanitization Leak Audit
-    vault_dir = config.vault_dir
+    # 5. Unindexed vault files on disk
+    if vault_dir.exists():
+        for subdir in VAULT_CONTENT_SUBDIRS:
+            sub_path = vault_dir / subdir
+            if not sub_path.exists():
+                continue
+            for md_file in sorted(sub_path.glob("*.md")):
+                rel = str(md_file.relative_to(vault_dir)).replace("\\", "/")
+                if rel not in indexed_rel_paths:
+                    unindexed_vault_files += 1
+                    issues.append(
+                        {
+                            "severity": "warning",
+                            "code": "unindexed_vault_file",
+                            "file": f"vault/{rel}",
+                            "message": f"磁盘存在未入 SQLite 索引的 Markdown 文件：`vault/{rel}`（建议重新 compile 纳入索引）",
+                        }
+                    )
+
+    # 6. Scan vault/INDEX.md for broken [[wikilinks]]
+    index_md = vault_dir / "INDEX.md"
+    if index_md.exists() and index_md.is_file():
+        try:
+            index_text = index_md.read_text(encoding="utf-8")
+        except OSError:
+            index_text = ""
+        for m in WIKILINK_RE.finditer(_strip_code_for_link_scan(index_text)):
+            target = m.group(1).strip()
+            if target not in valid_ids and target not in valid_slugs:
+                broken_links += 1
+                issues.append(
+                    {
+                        "severity": "error",
+                        "code": "broken_wikilink",
+                        "file": "vault/INDEX.md",
+                        "target": target,
+                        "message": f"`vault/INDEX.md` 存在断链 [[{target}]]",
+                    }
+                )
+
+    # 7. Vault & Graph Sanitization Leak Audit (shared authoritative Sanitizer rules)
     files_to_audit: List[Path] = []
     if vault_dir.exists():
         files_to_audit.extend(sorted(vault_dir.rglob("*.md")))
@@ -168,14 +233,16 @@ def lint_wiki(
     penalty = (
         sanitization_leaks * 25.0
         + broken_links * 10.0
+        + missing_files_on_disk * 10.0
         + missing_provenance * 10.0
+        + unindexed_vault_files * 3.0
         + orphan_pages * 3.0
         + duplicate_titles * 3.0
         + stale_pages * 1.0
     )
     health_score = max(0, min(100, int(round(100.0 - penalty))))
 
-    report = {
+    return {
         "checked_at": utc_now_iso(),
         "stale_threshold_days": stale_days,
         "pages_checked": len(pages),
@@ -183,6 +250,8 @@ def lint_wiki(
         "health_score": health_score,
         "summary": {
             "broken_links": broken_links,
+            "missing_files_on_disk": missing_files_on_disk,
+            "unindexed_vault_files": unindexed_vault_files,
             "orphan_pages": orphan_pages,
             "stale_pages": stale_pages,
             "missing_provenance": missing_provenance,
@@ -192,4 +261,3 @@ def lint_wiki(
         },
         "issues": issues,
     }
-    return report

@@ -1,21 +1,32 @@
-"""OKF 0.2 / LLM Wiki Incremental Compiler & Knowledge Graph Builder.
+"""OKF 0.2 / LLM Wiki Incremental Compiler (Human-Safe & Atomic).
 
 Compiles sanitized raw sources from SQLite into first-class Markdown knowledge
-pages (Concepts, Patterns, Decisions), computes bidirectional [[wikilinks]],
-builds `data/graph.json` with weighted edges and community clusters, and writes
-`vault/INDEX.md` + `vault/LOG.md`.
+pages (Concepts + Dynamic Candidate Concepts, Patterns, Decisions) using the
+Human-Machine Partition Protocol (`AUTO` / `HUMAN` blocks, `managed_by`, `locked`),
+atomic `.tmp` + `os.replace()` writes, SQLite-cached optional LLM synthesis, and
+post-render safe pruning of obsolete `managed_by: auto` artifacts only.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections import Counter, defaultdict
-from datetime import date, datetime, timezone
+from collections import defaultdict
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import WikiConfig
+from .frontmatter import (
+    atomic_write_text,
+    build_page_record_from_disk,
+    compose_partitioned_document,
+    format_frontmatter as _format_frontmatter,
+    inspect_existing_vault_file,
+)
+from .graph_builder import build_graph_json as _build_graph_json
+from .index_writer import append_log_md as _append_log_md
+from .index_writer import write_index_md as _write_index_md
 from .llm_client import OptionalLLMClient
 from .sanitizer import Sanitizer
 from .store import WikiStore, utc_now_iso
@@ -24,45 +35,17 @@ from .taxonomy import (
     DECISION_SPECS,
     DOMAIN_LABELS,
     PATTERN_SPECS,
+    ConceptSpec,
+    discover_dynamic_concepts,
     extract_key_headings,
     extract_tradeoff_sentences,
+    is_auto_command_noise,
+    is_knowledge_source,
     match_score,
 )
 
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
-
-
-def _yaml_quote(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-    return f'"{escaped}"'
-
-
-def _format_frontmatter(meta: Dict[str, Any]) -> str:
-    lines = ["---"]
-    for key, val in meta.items():
-        if isinstance(val, list):
-            if not val:
-                lines.append(f"{key}: []")
-            elif all(isinstance(x, dict) for x in val):
-                lines.append(f"{key}:")
-                for item in val:
-                    first = True
-                    for ik, iv in item.items():
-                        prefix = "  - " if first else "    "
-                        first = False
-                        lines.append(f"{prefix}{ik}: {_yaml_quote(str(iv))}")
-            else:
-                formatted = ", ".join(_yaml_quote(str(x)) for x in val)
-                lines.append(f"{key}: [{formatted}]")
-        elif isinstance(val, bool):
-            lines.append(f"{key}: {'true' if val else 'false'}")
-        elif isinstance(val, (int, float)):
-            lines.append(f"{key}: {val}")
-        else:
-            lines.append(f"{key}: {_yaml_quote(str(val))}")
-    lines.append("---")
-    return "\n".join(lines)
 
 
 def _compute_confidence(sources_count: int, has_experience_or_post: bool) -> str:
@@ -84,7 +67,7 @@ def _latest_source_date(sources: List[Dict[str, Any]], fallback: str) -> str:
 
 
 class WikiCompiler:
-    """Compiles sanitized sources into an OKF 0.2 Markdown Wiki + Graph JSON."""
+    """Compiles sanitized sources into a human-safe OKF 0.2 Markdown Wiki + Graph JSON."""
 
     def __init__(
         self,
@@ -95,14 +78,14 @@ class WikiCompiler:
     ) -> None:
         self.config = config
         self.store = store
-        self.sanitizer = sanitizer or Sanitizer(
-            extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-            extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-        )
+        self.sanitizer = sanitizer or Sanitizer.from_config(config.sanitizer_cfg)
         self.llm_client = llm_client or OptionalLLMClient(
             timeout_seconds=int(config.llm_cfg.get("timeout_seconds", 45)),
             sanitizer=self.sanitizer,
+            store=self.store,
         )
+        if self.llm_client.store is None:
+            self.llm_client.store = self.store
 
     def compile(
         self,
@@ -111,30 +94,72 @@ class WikiCompiler:
     ) -> Dict[str, Any]:
         started_at = utc_now_iso()
         today = (reference_date or date.today()).isoformat()
-        use_llm = mode == "llm" and self.llm_client.available
-        effective_mode = "llm" if use_llm else "local"
+        mode_info = self.llm_client.resolve_mode(mode)
+        requested_mode = mode_info["requested_mode"] or "local"
+        effective_mode = mode_info["effective_mode"] or "local"
+        fallback_reason = mode_info["fallback_reason"]
+        use_llm = effective_mode == "llm"
 
-        sources = self.store.list_sources()
+        all_sources = self.store.list_sources()
+        # Exclude git_theme_7d / git_theme_30d (weekly review only) and auto-command noise
+        knowledge_sources = [
+            s
+            for s in all_sources
+            if is_knowledge_source(s) and not is_auto_command_noise(s)
+        ]
+
         vault = self.config.vault_dir
         for sub in ("concepts", "patterns", "decisions", "reviews", "drafts", "checklists"):
             (vault / sub).mkdir(parents=True, exist_ok=True)
 
-        # Step 1: Match sources to Concepts, Patterns, and Decisions
+        # Step 0: Pre-scan existing files on disk (NEVER unlink before rendering completes!)
+        folder_to_type = {"concepts": "concept", "patterns": "pattern", "decisions": "decision"}
+        existing_by_rel: Dict[str, Dict[str, Any]] = {}
+        protected_rel: Dict[str, Dict[str, Any]] = {}
+        for folder, ptype in folder_to_type.items():
+            for md_file in sorted((vault / folder).glob("*.md")):
+                info = inspect_existing_vault_file(md_file)
+                if not info:
+                    continue
+                rel = str(md_file.relative_to(vault))
+                info["rel_path"] = rel
+                info["default_type"] = ptype
+                existing_by_rel[rel] = info
+                if info["is_protected"]:
+                    protected_rel[rel] = info
+
+        # Step 1: Match sources to curated Concepts, Patterns, Decisions + Dynamic Candidate Concepts
         concept_matches: Dict[str, List[Tuple[int, Dict[str, Any]]]] = {}
+        covered_source_ids: Set[str] = set()
         for spec in CONCEPT_SPECS:
             scored = []
-            for src in sources:
+            for src in knowledge_sources:
                 sc = match_score(src, spec.keywords)
                 if sc >= 5:
                     scored.append((sc, src))
             if scored:
-                scored.sort(key=lambda x: (-x[0], -(len(x[1].get("published_at") or "")), x[1]["source_id"]))
+                scored.sort(
+                    key=lambda x: (
+                        -x[0],
+                        -(len(x[1].get("published_at") or "")),
+                        x[1]["source_id"],
+                    )
+                )
                 concept_matches[spec.slug] = scored
+                for _, src in scored:
+                    covered_source_ids.add(src["source_id"])
+
+        dynamic_concepts = discover_dynamic_concepts(
+            knowledge_sources, covered_source_ids, CONCEPT_SPECS, max_candidates=5
+        )
+        all_concept_specs: List[ConceptSpec] = list(CONCEPT_SPECS) + [sp for sp, _ in dynamic_concepts]
+        for dyn_spec, dyn_sources in dynamic_concepts:
+            concept_matches[dyn_spec.slug] = [(5, s) for s in dyn_sources]
 
         pattern_matches: Dict[str, List[Tuple[int, Dict[str, Any]]]] = {}
         for spec in PATTERN_SPECS:
             scored = []
-            for src in sources:
+            for src in knowledge_sources:
                 sc = match_score(src, spec.keywords)
                 if sc >= 5:
                     scored.append((sc, src))
@@ -145,7 +170,7 @@ class WikiCompiler:
         decision_matches: Dict[str, List[Tuple[int, Dict[str, Any]]]] = {}
         for spec in DECISION_SPECS:
             scored = []
-            for src in sources:
+            for src in knowledge_sources:
                 sc = match_score(src, spec.keywords)
                 if sc >= 5:
                     scored.append((sc, src))
@@ -153,21 +178,33 @@ class WikiCompiler:
                 scored.sort(key=lambda x: (-x[0], x[1]["source_id"]))
                 decision_matches[spec.slug] = scored
 
-        # Active IDs so we NEVER emit broken [[wikilinks]]
+        # Build active IDs (curated + dynamic + protected human files) so we NEVER emit broken links
         active_concepts = {f"concept/{slug}" for slug in concept_matches}
         active_patterns = {f"pattern/{slug}" for slug in pattern_matches}
         active_decisions = {f"decision/{slug}" for slug in decision_matches}
-        all_active_ids = active_concepts | active_patterns | active_decisions
 
         title_lookup: Dict[str, str] = {}
-        for spec in CONCEPT_SPECS:
+        for spec in all_concept_specs:
             title_lookup[f"concept/{spec.slug}"] = spec.title
         for spec in PATTERN_SPECS:
             title_lookup[f"pattern/{spec.slug}"] = spec.title
         for spec in DECISION_SPECS:
             title_lookup[f"decision/{spec.slug}"] = spec.title
 
-        # Reverse mappings for bidirectional linking
+        # Include protected/human-only cards in active ID lookup
+        for rel, info in protected_rel.items():
+            rec, _ = build_page_record_from_disk(info, vault, info["default_type"], today)
+            pid = rec["page_id"]
+            title_lookup[pid] = rec["title"]
+            if rec["page_type"] == "concept":
+                active_concepts.add(pid)
+            elif rec["page_type"] == "pattern":
+                active_patterns.add(pid)
+            elif rec["page_type"] == "decision":
+                active_decisions.add(pid)
+
+        all_active_ids = active_concepts | active_patterns | active_decisions
+
         concept_to_patterns: Dict[str, List[str]] = defaultdict(list)
         for pspec in PATTERN_SPECS:
             pid = f"pattern/{pspec.slug}"
@@ -188,20 +225,31 @@ class WikiCompiler:
                 if cid in active_concepts:
                     concept_to_decisions[cid].append(did)
 
-        # Clean stale compiled files before regenerating concepts/patterns/decisions
-        for folder in ("concepts", "patterns", "decisions"):
-            for existing_md in (vault / folder).glob("*.md"):
-                existing_md.unlink()
-
+        # Step 2: Render ALL pages in memory first (no disk mutation yet!)
         compiled_pages: List[Dict[str, Any]] = []
         compiled_links: List[Dict[str, Any]] = []
+        files_to_write: List[Tuple[Path, str]] = []
+        touched_rel_paths: Set[str] = set()
+        preserved_human_count = 0
 
-        # Step 2: Compile Concept Pages
-        for spec in CONCEPT_SPECS:
+        # Concepts (curated + dynamic candidates)
+        for spec in all_concept_specs:
             if spec.slug not in concept_matches:
                 continue
+            rel_path = f"concepts/{spec.slug}.md"
+            touched_rel_paths.add(rel_path)
+            if rel_path in protected_rel:
+                rec, out_links = build_page_record_from_disk(
+                    protected_rel[rel_path], vault, "concept", today
+                )
+                compiled_pages.append(rec)
+                compiled_links.extend(out_links)
+                preserved_human_count += 1
+                continue
+
             matched = [src for _, src in concept_matches[spec.slug]]
             page_id = f"concept/{spec.slug}"
+            existing_raw = existing_by_rel[rel_path]["raw"] if rel_path in existing_by_rel else None
             page, out_links = self._build_concept_page(
                 spec=spec,
                 matched_sources=matched,
@@ -211,15 +259,29 @@ class WikiCompiler:
                 related_decisions=concept_to_decisions.get(page_id, []),
                 today=today,
                 use_llm=use_llm,
+                existing_markdown=existing_raw,
             )
             compiled_pages.append(page)
             compiled_links.extend(out_links)
+            files_to_write.append((vault / rel_path, page["body_markdown"]))
 
-        # Step 3: Compile Pattern / Anti-Pattern Pages
+        # Patterns
         for spec in PATTERN_SPECS:
             if spec.slug not in pattern_matches:
                 continue
+            rel_path = f"patterns/{spec.slug}.md"
+            touched_rel_paths.add(rel_path)
+            if rel_path in protected_rel:
+                rec, out_links = build_page_record_from_disk(
+                    protected_rel[rel_path], vault, "pattern", today
+                )
+                compiled_pages.append(rec)
+                compiled_links.extend(out_links)
+                preserved_human_count += 1
+                continue
+
             matched = [src for _, src in pattern_matches[spec.slug]]
+            existing_raw = existing_by_rel[rel_path]["raw"] if rel_path in existing_by_rel else None
             page, out_links = self._build_pattern_page(
                 spec=spec,
                 matched_sources=matched,
@@ -227,15 +289,29 @@ class WikiCompiler:
                 title_lookup=title_lookup,
                 today=today,
                 use_llm=use_llm,
+                existing_markdown=existing_raw,
             )
             compiled_pages.append(page)
             compiled_links.extend(out_links)
+            files_to_write.append((vault / rel_path, page["body_markdown"]))
 
-        # Step 4: Compile Decision (ADR) Pages
+        # Decisions (ADRs)
         for spec in DECISION_SPECS:
             if spec.slug not in decision_matches:
                 continue
+            rel_path = f"decisions/{spec.slug}.md"
+            touched_rel_paths.add(rel_path)
+            if rel_path in protected_rel:
+                rec, out_links = build_page_record_from_disk(
+                    protected_rel[rel_path], vault, "decision", today
+                )
+                compiled_pages.append(rec)
+                compiled_links.extend(out_links)
+                preserved_human_count += 1
+                continue
+
             matched = [src for _, src in decision_matches[spec.slug]]
+            existing_raw = existing_by_rel[rel_path]["raw"] if rel_path in existing_by_rel else None
             page, out_links = self._build_decision_page(
                 spec=spec,
                 matched_sources=matched,
@@ -243,11 +319,34 @@ class WikiCompiler:
                 title_lookup=title_lookup,
                 today=today,
                 use_llm=use_llm,
+                existing_markdown=existing_raw,
             )
             compiled_pages.append(page)
             compiled_links.extend(out_links)
+            files_to_write.append((vault / rel_path, page["body_markdown"]))
 
-        # Step 5: Compute shared-source co-occurrence links between Concepts
+        # Index any extra protected/human/hybrid files on disk that were NOT part of auto specs
+        prunable_paths: List[Path] = []
+        for rel_path, info in existing_by_rel.items():
+            if rel_path in touched_rel_paths:
+                continue
+            if info["is_protected"] or info["human_notes"] or info["managed_by"] in ("human", "hybrid"):
+                rec, out_links = build_page_record_from_disk(
+                    info, vault, info["default_type"], today
+                )
+                compiled_pages.append(rec)
+                compiled_links.extend(out_links)
+                preserved_human_count += 1
+                if rec["page_type"] == "concept":
+                    active_concepts.add(rec["page_id"])
+                elif rec["page_type"] == "pattern":
+                    active_patterns.add(rec["page_id"])
+                elif rec["page_type"] == "decision":
+                    active_decisions.add(rec["page_id"])
+            elif info["can_auto_prune"]:
+                prunable_paths.append(info["path"])
+
+        # Step 3: Shared-source co-occurrence links between Concepts
         concept_source_sets: Dict[str, Set[str]] = {
             f"concept/{slug}": {src["source_id"] for _, src in items}
             for slug, items in concept_matches.items()
@@ -270,30 +369,42 @@ class WikiCompiler:
                         )
                         existing_edges.add((cid_a, cid_b))
 
-        # Step 6: Write compiled Markdown files to vault/ (sanitized final guard)
-        for page in compiled_pages:
-            clean_body = self.sanitizer.sanitize_text(page["body_markdown"]).text
-            page["body_markdown"] = clean_body
-            out_path = vault / page["file_path"]
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_text(clean_body, encoding="utf-8")
+        # Step 4: Atomically write all rendered files to disk
+        for out_path, content in files_to_write:
+            atomic_write_text(out_path, content)
+
+        # Step 5: ONLY AFTER all writes succeeded, prune stale confirmed `managed_by: auto` files
+        pruned_count = 0
+        for stale_path in prunable_paths:
+            try:
+                if stale_path.exists():
+                    stale_path.unlink()
+                    pruned_count += 1
+            except OSError:
+                pass
 
         # Persist to SQLite + FTS5
         self.store.replace_wiki_pages_by_types(
             ("concept", "pattern", "decision"), compiled_pages, compiled_links
         )
 
-        # Step 7: Build & write data/graph.json
+        # Step 6: Build & atomically write data/graph.json
         graph = self.build_graph_json()
-        self.config.graph_path.parent.mkdir(parents=True, exist_ok=True)
-        self.config.graph_path.write_text(
-            json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf-8"
+        atomic_write_text(
+            self.config.graph_path,
+            json.dumps(graph, ensure_ascii=False, indent=2),
         )
 
-        # Step 8: Run linter & write vault/INDEX.md and vault/LOG.md
+        # Record runtime fallback if LLM requested & available but failed mid-run
+        if use_llm and self.llm_client.last_error and self.llm_client.api_calls > 0:
+            fallback_reason = f"llm_partial_error({self.llm_client.last_error})"
+
+        # Step 7: Run linter & atomically write vault/INDEX.md and vault/LOG.md
         from .linter import lint_wiki
 
-        lint_report = lint_wiki(self.config, self.store, self.sanitizer, reference_date=reference_date)
+        lint_report = lint_wiki(
+            self.config, self.store, self.sanitizer, reference_date=reference_date
+        )
         self.write_index_md(lint_report, today)
         self.append_log_md(
             today=today,
@@ -307,37 +418,56 @@ class WikiCompiler:
             },
         )
 
+        run_details = {
+            "requested_mode": requested_mode,
+            "effective_mode": effective_mode,
+            "fallback_reason": fallback_reason,
+            "llm_cache_hits": self.llm_client.cache_hits,
+            "llm_api_calls": self.llm_client.api_calls,
+            "concepts": len(active_concepts),
+            "dynamic_concepts": len(dynamic_concepts),
+            "patterns": len(active_patterns),
+            "decisions": len(active_decisions),
+            "preserved_human_pages": preserved_human_count,
+            "pruned_auto_pages": pruned_count,
+            "links": len(compiled_links),
+            "graph_nodes": len(graph["nodes"]),
+            "graph_edges": len(graph["edges"]),
+            "health_score": lint_report["health_score"],
+        }
+
         run_id = self.store.record_run(
             action="compile",
             mode=effective_mode,
             ingested_count=len(compiled_pages),
-            details={
-                "concepts": len(active_concepts),
-                "patterns": len(active_patterns),
-                "decisions": len(active_decisions),
-                "links": len(compiled_links),
-                "graph_nodes": len(graph["nodes"]),
-                "graph_edges": len(graph["edges"]),
-                "health_score": lint_report["health_score"],
-            },
+            details=run_details,
             started_at=started_at,
         )
         self.store.add_audit_log(
             event_type="compile",
             summary=(
-                f"Compile run #{run_id} ({effective_mode}): {len(active_concepts)} concepts, "
+                f"Compile run #{run_id} (req={requested_mode}, eff={effective_mode}"
+                + (f", fallback={fallback_reason}" if fallback_reason else "")
+                + f"): {len(active_concepts)} concepts ({len(dynamic_concepts)} dynamic), "
                 f"{len(active_patterns)} patterns, {len(active_decisions)} decisions, "
                 f"health={lint_report['health_score']}/100."
             ),
-            payload={"run_id": run_id, "mode": effective_mode, "health_score": lint_report["health_score"]},
+            payload={"run_id": run_id, **run_details},
         )
 
         return {
             "run_id": run_id,
             "mode": effective_mode,
+            "requested_mode": requested_mode,
+            "effective_mode": effective_mode,
+            "fallback_reason": fallback_reason,
+            "llm_cache_hits": self.llm_client.cache_hits,
+            "llm_api_calls": self.llm_client.api_calls,
             "concepts": len(active_concepts),
+            "dynamic_concepts": len(dynamic_concepts),
             "patterns": len(active_patterns),
             "decisions": len(active_decisions),
+            "preserved_human_pages": preserved_human_count,
             "total_pages": len(compiled_pages),
             "links": len(compiled_links),
             "graph_path": str(self.config.graph_path),
@@ -348,7 +478,7 @@ class WikiCompiler:
     def _build_concept_page(
         self,
         *,
-        spec: Any,
+        spec: ConceptSpec,
         matched_sources: List[Dict[str, Any]],
         active_ids: Set[str],
         title_lookup: Dict[str, str],
@@ -356,6 +486,7 @@ class WikiCompiler:
         related_decisions: List[str],
         today: str,
         use_llm: bool,
+        existing_markdown: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         page_id = f"concept/{spec.slug}"
         latest_date = _latest_source_date(matched_sources, today)
@@ -363,7 +494,11 @@ class WikiCompiler:
             s["source_kind"].startswith("aster_") or s["source_kind"].startswith("experience")
             for s in matched_sources
         )
-        confidence = _compute_confidence(len(matched_sources), has_primary)
+        confidence = (
+            "medium" if spec.is_dynamic and len(matched_sources) >= 3 else
+            ("low" if spec.is_dynamic else _compute_confidence(len(matched_sources), has_primary))
+        )
+        status = "draft" if spec.is_dynamic else "active"
 
         provenance = [
             {
@@ -385,32 +520,35 @@ class WikiCompiler:
         ]
         for cid in related_concept_ids:
             link_strings.append(f"[[{cid}|{title_lookup[cid]}]]")
-            out_links.append({"source_page_id": page_id, "target_page_id": cid, "relation": "relates_to", "weight": 2.0})
+            out_links.append(
+                {"source_page_id": page_id, "target_page_id": cid, "relation": "relates_to", "weight": 2.0}
+            )
         for pid in related_patterns:
             link_strings.append(f"[[{pid}|{title_lookup[pid]}]]")
-            out_links.append({"source_page_id": page_id, "target_page_id": pid, "relation": "has_pattern", "weight": 2.5})
+            out_links.append(
+                {"source_page_id": page_id, "target_page_id": pid, "relation": "has_pattern", "weight": 2.5}
+            )
         for did in related_decisions:
             link_strings.append(f"[[{did}|{title_lookup[did]}]]")
-            out_links.append({"source_page_id": page_id, "target_page_id": did, "relation": "governed_by", "weight": 2.5})
+            out_links.append(
+                {"source_page_id": page_id, "target_page_id": did, "relation": "governed_by", "weight": 2.5}
+            )
 
-        # Extract real mechanism headings & tradeoff insights from matched sources
         key_headings: List[str] = []
         tradeoffs: List[str] = []
         for s in matched_sources[:6]:
-            for h in extract_key_headings(s["body_markdown"], limit=4):
+            for h in extract_key_headings(s["body_markdown"], limit=4, source_kind=s["source_kind"]):
                 if h not in key_headings:
                     key_headings.append(h)
-            for t in extract_tradeoff_sentences(s["body_markdown"], limit=2):
+            for t in extract_tradeoff_sentences(s["body_markdown"], limit=2, source_kind=s["source_kind"]):
                 if t not in tradeoffs:
                     tradeoffs.append(t)
 
-        # Evolution timeline sorted chronologically
         timeline = sorted(
             matched_sources,
             key=lambda s: (s.get("published_at") or s.get("updated_at") or "0000-00-00", s["source_id"]),
         )[-8:]
 
-        # Optional LLM synthesis enrichment
         llm_synthesis = ""
         if use_llm:
             src_digest = "\n".join(
@@ -428,33 +566,10 @@ class WikiCompiler:
                 or ""
             )
 
-        fm = _format_frontmatter(
-            {
-                "okf_version": "0.2",
-                "type": "Concept",
-                "id": page_id,
-                "slug": spec.slug,
-                "title": spec.title,
-                "description": spec.description,
-                "domain": spec.domain,
-                "tags": list(spec.tags),
-                "status": "active",
-                "confidence": confidence,
-                "sources_count": len(matched_sources),
-                "source_latest_at": latest_date,
-                "updated_at": today,
-                "last_verified": today,
-                "provenance": provenance[:6],
-                "links": link_strings,
-            }
-        )
-
         lines = [
-            fm,
-            "",
             f"# {spec.title}",
             "",
-            f"> **领域**：`{DOMAIN_LABELS.get(spec.domain, spec.domain)}` ｜ **信任等级**：`{confidence}` ｜ **支撑来源**：{len(matched_sources)} 份 ｜ **最近活跃**：`{latest_date}`",
+            f"> **领域**：`{DOMAIN_LABELS.get(spec.domain, spec.domain)}` ｜ **状态**：`{status}` ｜ **信任等级**：`{confidence}` ｜ **支撑来源**：{len(matched_sources)} 份 ｜ **最近活跃**：`{latest_date}`",
             "",
             "## 核心定义与边界",
             "",
@@ -488,17 +603,17 @@ class WikiCompiler:
         if related_patterns or related_decisions or related_concept_ids:
             lines.extend(["## 双向关联网络", ""])
             if related_patterns:
-                lines.append("### 关联工程模式与反模式")
+                lines.extend(["### 关联工程模式与反模式", ""])
                 for pid in related_patterns:
                     lines.append(f"- [[{pid}|{title_lookup[pid]}]]")
                 lines.append("")
             if related_decisions:
-                lines.append("### 关联架构决策（ADR）")
+                lines.extend(["### 关联架构决策（ADR）", ""])
                 for did in related_decisions:
                     lines.append(f"- [[{did}|{title_lookup[did]}]]")
                 lines.append("")
             if related_concept_ids:
-                lines.append("### 相邻概念节点")
+                lines.extend(["### 相邻概念节点", ""])
                 for cid in related_concept_ids:
                     lines.append(f"- [[{cid}|{title_lookup[cid]}]]")
                 lines.append("")
@@ -513,9 +628,30 @@ class WikiCompiler:
         )
         for p in provenance:
             lines.append(f"| `{p['source_id']}` | {p['title']} | `{p['kind']}` | `{p['date']}` |")
-        lines.append("")
 
-        body_md = "\n".join(lines)
+        auto_body = self.sanitizer.sanitize_text("\n".join(lines)).text
+        meta = {
+            "okf_version": "0.2",
+            "type": "Concept",
+            "id": page_id,
+            "slug": spec.slug,
+            "title": spec.title,
+            "description": spec.description,
+            "domain": spec.domain,
+            "tags": list(spec.tags),
+            "status": status,
+            "confidence": confidence,
+            "sources_count": len(matched_sources),
+            "source_latest_at": latest_date,
+            "updated_at": today,
+            "last_verified": today,
+            "provenance": provenance,
+            "links": link_strings,
+        }
+        full_md, managed_by = compose_partitioned_document(
+            meta, auto_body, existing_markdown=existing_markdown
+        )
+
         page_record = {
             "page_id": page_id,
             "page_type": "concept",
@@ -524,10 +660,12 @@ class WikiCompiler:
             "description": spec.description,
             "domain": spec.domain,
             "tags": list(spec.tags),
-            "status": "active",
+            "status": status,
             "confidence": confidence,
+            "managed_by": managed_by,
+            "locked": False,
             "file_path": f"concepts/{spec.slug}.md",
-            "body_markdown": body_md,
+            "body_markdown": full_md,
             "provenance": provenance,
             "links": link_strings,
             "sources_count": len(matched_sources),
@@ -545,6 +683,7 @@ class WikiCompiler:
         title_lookup: Dict[str, str],
         today: str,
         use_llm: bool,
+        existing_markdown: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         page_id = f"pattern/{spec.slug}"
         latest_date = _latest_source_date(matched_sources, today)
@@ -566,45 +705,38 @@ class WikiCompiler:
             cid = f"concept/{cslug}"
             if cid in active_ids:
                 link_strings.append(f"[[{cid}|{title_lookup[cid]}]]")
-                out_links.append({"source_page_id": page_id, "target_page_id": cid, "relation": "applies_to", "weight": 2.5})
+                out_links.append(
+                    {"source_page_id": page_id, "target_page_id": cid, "relation": "applies_to", "weight": 2.5}
+                )
 
-        # Collect concrete sanitized evidence snippets from experience packs
         exp_evidence: List[Tuple[str, str, str]] = []
         for s in matched_sources:
-            meta = s.get("metadata") or {}
+            meta_s = s.get("metadata") or {}
             if s["source_kind"] == "experience_entry":
-                miss = str(meta.get("miss_pattern") or "").strip()
-                must = str(meta.get("must_check") or "").strip()
+                miss = str(meta_s.get("miss_pattern") or "").strip()
+                must = str(meta_s.get("must_check") or "").strip()
                 if miss or must:
                     exp_evidence.append((s["title"], miss, must))
 
-        fm = _format_frontmatter(
-            {
-                "okf_version": "0.2",
-                "type": "Pattern",
-                "pattern_kind": spec.pattern_kind,
-                "severity": spec.severity,
-                "id": page_id,
-                "slug": spec.slug,
-                "title": spec.title,
-                "description": spec.description,
-                "domain": spec.domain,
-                "tags": [spec.pattern_kind, spec.severity, spec.domain],
-                "status": "active",
-                "confidence": confidence,
-                "sources_count": len(matched_sources),
-                "source_latest_at": latest_date,
-                "updated_at": today,
-                "last_verified": today,
-                "provenance": provenance[:6],
-                "links": link_strings,
-            }
-        )
+        llm_pattern_note = ""
+        if use_llm:
+            ev_digest = "\n".join(
+                f"- {s['title']}: {s['summary']}" for s in matched_sources[:6]
+            )
+            llm_pattern_note = (
+                self.llm_client.complete(
+                    system_prompt=(
+                        "你是个人工程模式知识库编审。基于给定真实踩坑与实践来源，提炼 150 字以内"
+                        "的落地边界提醒与常见误用警示，不编造数据。"
+                    ),
+                    user_prompt=f"模式：{spec.title}\n场景：{spec.scenario}\n根因：{spec.root_cause}\n佐证：\n{ev_digest}",
+                    max_tokens=360,
+                )
+                or ""
+            )
 
         kind_label = "反模式防线 (Anti-Pattern)" if spec.pattern_kind == "anti-pattern" else "工程模式 (Pattern)"
         lines = [
-            fm,
-            "",
             f"# {spec.title}",
             "",
             f"> **卡片类型**：`{kind_label}` ｜ **风险等级**：`{spec.severity}` ｜ **领域**：`{DOMAIN_LABELS.get(spec.domain, spec.domain)}` ｜ **来源证据**：{len(matched_sources)} 份",
@@ -622,6 +754,10 @@ class WikiCompiler:
         ]
         for pt in spec.solution_points:
             lines.append(f"- {pt}")
+
+        if llm_pattern_note:
+            lines.extend(["", "### 落地边界与误用提醒（LLM 增强）", "", llm_pattern_note.strip()])
+
         lines.extend(["", "## 权衡取舍", ""])
         for tr in spec.tradeoffs:
             lines.append(f"- {tr}")
@@ -633,7 +769,7 @@ class WikiCompiler:
         if exp_evidence:
             lines.extend(["", "## 一线脱敏经验佐证", ""])
             for etitle, miss, must in exp_evidence[:5]:
-                lines.append(f"### {etitle}")
+                lines.extend([f"### {etitle}", ""])
                 if miss:
                     lines.append(f"- **漏检/踩坑特征**：{miss}")
                 if must:
@@ -656,9 +792,32 @@ class WikiCompiler:
         )
         for p in provenance:
             lines.append(f"| `{p['source_id']}` | {p['title']} | `{p['kind']}` | `{p['date']}` |")
-        lines.append("")
 
-        body_md = "\n".join(lines)
+        auto_body = self.sanitizer.sanitize_text("\n".join(lines)).text
+        meta = {
+            "okf_version": "0.2",
+            "type": "Pattern",
+            "pattern_kind": spec.pattern_kind,
+            "severity": spec.severity,
+            "id": page_id,
+            "slug": spec.slug,
+            "title": spec.title,
+            "description": spec.description,
+            "domain": spec.domain,
+            "tags": [spec.pattern_kind, spec.severity, spec.domain],
+            "status": "active",
+            "confidence": confidence,
+            "sources_count": len(matched_sources),
+            "source_latest_at": latest_date,
+            "updated_at": today,
+            "last_verified": today,
+            "provenance": provenance,
+            "links": link_strings,
+        }
+        full_md, managed_by = compose_partitioned_document(
+            meta, auto_body, existing_markdown=existing_markdown
+        )
+
         page_record = {
             "page_id": page_id,
             "page_type": "pattern",
@@ -669,8 +828,10 @@ class WikiCompiler:
             "tags": [spec.pattern_kind, spec.severity, spec.domain],
             "status": "active",
             "confidence": confidence,
+            "managed_by": managed_by,
+            "locked": False,
             "file_path": f"patterns/{spec.slug}.md",
-            "body_markdown": body_md,
+            "body_markdown": full_md,
             "provenance": provenance,
             "links": link_strings,
             "sources_count": len(matched_sources),
@@ -688,6 +849,7 @@ class WikiCompiler:
         title_lookup: Dict[str, str],
         today: str,
         use_llm: bool,
+        existing_markdown: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         page_id = f"decision/{spec.slug}"
         latest_date = _latest_source_date(matched_sources, today)
@@ -709,37 +871,35 @@ class WikiCompiler:
             cid = f"concept/{cslug}"
             if cid in active_ids:
                 link_strings.append(f"[[{cid}|{title_lookup[cid]}]]")
-                out_links.append({"source_page_id": page_id, "target_page_id": cid, "relation": "decides_for", "weight": 2.5})
+                out_links.append(
+                    {"source_page_id": page_id, "target_page_id": cid, "relation": "decides_for", "weight": 2.5}
+                )
         for pslug in spec.related_patterns:
             pid = f"pattern/{pslug}"
             if pid in active_ids:
                 link_strings.append(f"[[{pid}|{title_lookup[pid]}]]")
-                out_links.append({"source_page_id": page_id, "target_page_id": pid, "relation": "enforces", "weight": 2.0})
+                out_links.append(
+                    {"source_page_id": page_id, "target_page_id": pid, "relation": "enforces", "weight": 2.0}
+                )
 
-        fm = _format_frontmatter(
-            {
-                "okf_version": "0.2",
-                "type": "Decision",
-                "id": page_id,
-                "slug": spec.slug,
-                "title": spec.title,
-                "description": spec.description,
-                "domain": spec.domain,
-                "tags": ["ADR", "架构决策", spec.domain],
-                "status": "accepted",
-                "confidence": confidence,
-                "sources_count": len(matched_sources),
-                "source_latest_at": latest_date,
-                "updated_at": today,
-                "last_verified": today,
-                "provenance": provenance[:6],
-                "links": link_strings,
-            }
-        )
+        llm_adr_note = ""
+        if use_llm:
+            ev_digest = "\n".join(
+                f"- [{s['published_at']}] {s['title']}: {s['summary']}" for s in matched_sources[:6]
+            )
+            llm_adr_note = (
+                self.llm_client.complete(
+                    system_prompt=(
+                        "你是个人架构决策记录（ADR）复盘顾问。请结合最新工程来源，给出 150 字以内的"
+                        "假设失效信号与演进观察建议，保持克制与事实导向，不编造数据。"
+                    ),
+                    user_prompt=f"ADR：{spec.title}\n决策：{spec.decision}\n近期证据：\n{ev_digest}",
+                    max_tokens=360,
+                )
+                or ""
+            )
 
         lines = [
-            fm,
-            "",
             f"# {spec.title}",
             "",
             f"> **决策状态**：`Accepted` ｜ **领域**：`{DOMAIN_LABELS.get(spec.domain, spec.domain)}` ｜ **依据来源**：{len(matched_sources)} 份",
@@ -764,6 +924,9 @@ class WikiCompiler:
         for rv in spec.revisit_when:
             lines.append(f"- {rv}")
 
+        if llm_adr_note:
+            lines.extend(["", "### 演进观察与假设复核（LLM 增强）", "", llm_adr_note.strip()])
+
         if link_strings:
             lines.extend(["", "## 关联知识节点", ""])
             for lk in link_strings:
@@ -780,9 +943,30 @@ class WikiCompiler:
         )
         for p in provenance:
             lines.append(f"| `{p['source_id']}` | {p['title']} | `{p['kind']}` | `{p['date']}` |")
-        lines.append("")
 
-        body_md = "\n".join(lines)
+        auto_body = self.sanitizer.sanitize_text("\n".join(lines)).text
+        meta = {
+            "okf_version": "0.2",
+            "type": "Decision",
+            "id": page_id,
+            "slug": spec.slug,
+            "title": spec.title,
+            "description": spec.description,
+            "domain": spec.domain,
+            "tags": ["ADR", "架构决策", spec.domain],
+            "status": "accepted",
+            "confidence": confidence,
+            "sources_count": len(matched_sources),
+            "source_latest_at": latest_date,
+            "updated_at": today,
+            "last_verified": today,
+            "provenance": provenance,
+            "links": link_strings,
+        }
+        full_md, managed_by = compose_partitioned_document(
+            meta, auto_body, existing_markdown=existing_markdown
+        )
+
         page_record = {
             "page_id": page_id,
             "page_type": "decision",
@@ -793,8 +977,10 @@ class WikiCompiler:
             "tags": ["ADR", "架构决策", spec.domain],
             "status": "accepted",
             "confidence": confidence,
+            "managed_by": managed_by,
+            "locked": False,
             "file_path": f"decisions/{spec.slug}.md",
-            "body_markdown": body_md,
+            "body_markdown": full_md,
             "provenance": provenance,
             "links": link_strings,
             "sources_count": len(matched_sources),
@@ -804,182 +990,10 @@ class WikiCompiler:
         return page_record, out_links
 
     def build_graph_json(self) -> Dict[str, Any]:
-        """Construct `data/graph.json` with nodes, weighted edges, degree stats, and community clusters."""
-        pages = self.store.list_wiki_pages()
-        core_pages = [p for p in pages if p["page_type"] in ("concept", "pattern", "decision")]
-        page_map = {p["page_id"]: p for p in core_pages}
-
-        edges_dict: Dict[Tuple[str, str], Dict[str, Any]] = {}
-        degree_counter: Counter = Counter()
-
-        with self.store._connect() as conn:
-            rows = conn.execute(
-                "SELECT source_page_id, target_page_id, relation, weight FROM wiki_links"
-            ).fetchall()
-
-        for r in rows:
-            s, t = r["source_page_id"], r["target_page_id"]
-            if s not in page_map or t not in page_map or s == t:
-                continue
-            pair = (min(s, t), max(s, t))
-            if pair in edges_dict:
-                edges_dict[pair]["weight"] = round(
-                    max(edges_dict[pair]["weight"], float(r["weight"])), 2
-                )
-            else:
-                edges_dict[pair] = {
-                    "source": s,
-                    "target": t,
-                    "relation": r["relation"],
-                    "weight": round(float(r["weight"]), 2),
-                }
-                degree_counter[s] += 1
-                degree_counter[t] += 1
-
-        # Domain-based + connectivity community clustering
-        communities_map: Dict[str, List[str]] = defaultdict(list)
-        nodes: List[Dict[str, Any]] = []
-        for p in core_pages:
-            domain = p["domain"]
-            communities_map[domain].append(p["page_id"])
-            nodes.append(
-                {
-                    "id": p["page_id"],
-                    "type": p["page_type"],
-                    "slug": p["slug"],
-                    "title": p["title"],
-                    "description": p["description"],
-                    "domain": domain,
-                    "community": DOMAIN_LABELS.get(domain, domain),
-                    "confidence": p["confidence"],
-                    "status": p["status"],
-                    "sources_count": p["sources_count"],
-                    "degree": degree_counter[p["page_id"]],
-                    "updated_at": p["updated_at"],
-                    "tags": p["tags"],
-                }
-            )
-
-        communities = [
-            {
-                "id": domain,
-                "label": DOMAIN_LABELS.get(domain, domain),
-                "size": len(member_ids),
-                "members": member_ids,
-            }
-            for domain, member_ids in sorted(
-                communities_map.items(), key=lambda kv: -len(kv[1])
-            )
-        ]
-
-        return {
-            "generated_at": utc_now_iso(),
-            "stats": {
-                "nodes": len(nodes),
-                "edges": len(edges_dict),
-                "communities": len(communities),
-            },
-            "communities": communities,
-            "nodes": nodes,
-            "edges": list(edges_dict.values()),
-        }
+        return _build_graph_json(self.store)
 
     def write_index_md(self, lint_report: Dict[str, Any], today: str) -> Path:
-        """Generate `vault/INDEX.md` — the OKF 0.2 Bundle master index and health overview."""
-        stats = self.store.get_stats()
-        pages = self.store.list_wiki_pages()
-        by_type: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-        for p in pages:
-            by_type[p["page_type"]].append(p)
-
-        lines = [
-            "---",
-            'okf_version: "0.2"',
-            'type: "Index"',
-            f'title: "{self.config.wiki_title} — 全局目录与健康巡检"',
-            f'updated_at: "{today}"',
-            f"health_score: {lint_report['health_score']}",
-            "---",
-            "",
-            f"# {self.config.wiki_title} — 全局知识目录",
-            "",
-            "> **编译型 OKF 0.2 个人知识库**：所有 Markdown 卡片均为人类与 AI 共享的一等公民，支持 `[[wikilink]]` 双向跳转、来源溯源（Provenance）与 SQLite FTS5 毫秒检索。",
-            "",
-            "## 拓扑与安全脱敏总览",
-            "",
-            "| 指标 | 数值 |",
-            "|---|---|",
-            f"| 原始入库来源（已增量哈希追踪） | {stats['sources_total']} 份 |",
-            f"| 脱敏清洗拦截总计 | {stats['total_sanitized_redactions']} 处 |",
-            f"| 核心概念卡片 (`concepts/`) | {len(by_type['concept'])} 篇 |",
-            f"| 工程模式 / 反模式卡片 (`patterns/`) | {len(by_type['pattern'])} 篇 |",
-            f"| 个人架构决策 ADR (`decisions/`) | {len(by_type['decision'])} 篇 |",
-            f"| 双向关联边数 | {stats['links_total']} 条 |",
-            f"| Wiki Lint 健康评分 | **{lint_report['health_score']} / 100** |",
-            "",
-            "## 核心概念图谱 (`concepts/`)",
-            "",
-        ]
-        for p in by_type["concept"]:
-            lines.append(
-                f"- [[{p['page_id']}|{p['title']}]] (`{p['domain']}` · {p['sources_count']} 份来源 · 最近活跃 `{p['updated_at']}`)"
-            )
-
-        lines.extend(["", "## 可复用工程模式与反模式 (`patterns/`)", ""])
-        for p in by_type["pattern"]:
-            lines.append(
-                f"- [[{p['page_id']}|{p['title']}]] (`{p['domain']}` · {p['sources_count']} 份来源)"
-            )
-
-        lines.extend(["", "## 个人架构决策记录 ADR (`decisions/`)", ""])
-        for p in by_type["decision"]:
-            lines.append(
-                f"- [[{p['page_id']}|{p['title']}]] (`{p['domain']}` · {p['sources_count']} 份来源)"
-            )
-
-        if by_type["review"] or by_type["draft"] or by_type["checklist"]:
-            lines.extend(["", "## 高复利产出（复盘 / 博客工坊 / 避坑清单）", ""])
-            for p in by_type["review"] + by_type["draft"] + by_type["checklist"]:
-                lines.append(f"- [[{p['page_id']}|{p['title']}]] (`{p['page_type']}` · `{p['updated_at']}`)")
-
-        lines.extend(
-            [
-                "",
-                "## Wiki 健康巡检摘要 (`lint`)",
-                "",
-                f"- **健康度评分**：`{lint_report['health_score']}/100`",
-                f"- **断链检测**：{lint_report['summary']['broken_links']} 处",
-                f"- **孤岛节点**：{lint_report['summary']['orphan_pages']} 处",
-                f"- **长期未更新主题（>{self.config.stale_days} 天）**：{lint_report['summary']['stale_pages']} 处",
-                f"- **脱敏泄露复核**：{lint_report['summary']['sanitization_leaks']} 处（目标恒为 0）",
-                "",
-            ]
-        )
-
-        index_path = self.config.vault_dir / "INDEX.md"
-        index_path.write_text("\n".join(lines), encoding="utf-8")
-        return index_path
+        return _write_index_md(self.config, self.store, lint_report, today)
 
     def append_log_md(self, today: str, mode: str, counts: Dict[str, Any]) -> Path:
-        """Maintain `vault/LOG.md` per OKF 0.2 change-log convention."""
-        log_path = self.config.vault_dir / "LOG.md"
-        if not log_path.exists():
-            header = (
-                "---\n"
-                'okf_version: "0.2"\n'
-                'type: "Log"\n'
-                'title: "Wiki Compilation & Distillation Log"\n'
-                "---\n\n"
-                "# OKF Wiki 编译与蒸馏变更日志\n\n"
-                "| 时间 (UTC) | 模式 | 概念 | 模式 | 决策 | 关联边 | 健康分 |\n"
-                "|---|---|---|---|---|---|---|\n"
-            )
-            log_path.write_text(header, encoding="utf-8")
-        entry = (
-            f"| `{utc_now_iso()}` | `{mode}` | {counts['concepts']} | "
-            f"{counts['patterns']} | {counts['decisions']} | {counts['links']} | "
-            f"{counts['health_score']}/100 |\n"
-        )
-        with log_path.open("a", encoding="utf-8") as fh:
-            fh.write(entry)
-        return log_path
+        return _append_log_md(self.config, today, mode, counts)

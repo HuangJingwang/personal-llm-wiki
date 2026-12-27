@@ -22,7 +22,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "sources": {
         "aster_public_content": {
             "enabled": True,
-            "path": "/Users/workspace/aster/apps/web/content/public-content.json",
+            "path": "~/workspace/aster/apps/web/content/public-content.json",
         },
         "experience_dirs": [],
         "git_repos": [],
@@ -34,6 +34,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "sanitizer": {
         "extra_internal_domains": [],
         "extra_codenames": [],
+        "codename_replacements": {},
+        "extra_internal_routes": [],
+        "extra_usernames": [],
+        "extra_regex_rules": [],
     },
     "llm": {
         "default_mode": "local",

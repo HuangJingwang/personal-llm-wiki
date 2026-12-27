@@ -38,7 +38,11 @@
   },
   "sanitizer": {
     "extra_internal_domains": [],
-    "extra_codenames": []
+    "extra_codenames": [],
+    "codename_replacements": {},
+    "extra_internal_routes": [],
+    "extra_usernames": [],
+    "extra_regex_rules": []
   },
   "llm": {
     "default_mode": "local",

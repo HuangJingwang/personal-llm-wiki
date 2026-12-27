@@ -8,7 +8,7 @@ Subcommands:
   review      Generate structured Weekly Review + ~300-char personal reflection
   blog-ideas  Cross-compare recent engineering themes vs Aster posts -> topic pool + 3 outlines
   pitfalls    Distill anti-patterns & experiences into a checkable Pre-PR checklist
-  lint        Run Wiki health checks (orphans, broken links, staleness, leak audit)
+  lint        Run Wiki health checks (orphans, broken links, disk sync, staleness, leak audit)
   stats       Display knowledge topology & sanitization metrics
   distill     Run full pipeline: ingest -> compile -> review -> blog-ideas -> pitfalls -> lint
   serve       Launch zero-dependency interactive Web Workbench (default port 8790)
@@ -19,11 +19,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from wiki_engine.compiler import WikiCompiler
-from wiki_engine.config import WikiConfig, load_config
+from wiki_engine.config import load_config
 from wiki_engine.generators import (
     generate_blog_ideas,
     generate_pitfalls_checklist,
@@ -39,10 +38,7 @@ from wiki_engine.store import WikiStore
 def _make_runtime(config_path: Optional[str]) -> tuple:
     config = load_config(config_path=config_path)
     store = WikiStore(config.db_path)
-    sanitizer = Sanitizer(
-        extra_internal_domains=config.sanitizer_cfg.get("extra_internal_domains"),
-        extra_codenames=config.sanitizer_cfg.get("extra_codenames"),
-    )
+    sanitizer = Sanitizer.from_config(config.sanitizer_cfg)
     return config, store, sanitizer
 
 
@@ -81,9 +77,11 @@ def cmd_compile(args: argparse.Namespace) -> int:
     res = compiler.compile(mode=args.mode)
 
     def _fmt(d: Dict[str, Any]) -> None:
-        print(f"=== Compile Run #{d['run_id']} (mode={d['mode']}) ===")
+        fb = f", fallback={d['fallback_reason']}" if d.get("fallback_reason") else ""
+        print(f"=== Compile Run #{d['run_id']} (requested={d['requested_mode']}, effective={d['effective_mode']}{fb}) ===")
         print(
-            f"Concepts: {d['concepts']} | Patterns: {d['patterns']} | Decisions: {d['decisions']} | Links: {d['links']}"
+            f"Concepts: {d['concepts']} (dynamic={d.get('dynamic_concepts', 0)}) | "
+            f"Patterns: {d['patterns']} | Decisions: {d['decisions']} | Links: {d['links']}"
         )
         print(f"Graph JSON : {d['graph_path']}")
         print(f"Index MD   : {d['index_path']}")
@@ -99,7 +97,7 @@ def cmd_search(args: argparse.Namespace) -> int:
     res = store.search(query=query, page_type=args.type, limit=args.limit)
 
     def _fmt(d: Dict[str, Any]) -> None:
-        print(f"=== FTS5 Search: {d['query']} ===")
+        print(f"=== FTS5 Search: {d['query']} (mode={d.get('match_mode', 'fts_and')}) ===")
         print(f"Wiki Pages ({len(d['wiki_hits'])}):")
         for h in d["wiki_hits"]:
             print(f"  [{h['page_type']:8s}] {h['page_id']} — {h['title']}")
@@ -119,7 +117,6 @@ def cmd_review(args: argparse.Namespace) -> int:
     res = generate_weekly_review(
         config, store, days=args.days, mode=args.mode, sanitizer=sanitizer
     )
-    # Refresh INDEX.md to include newly generated review
     compiler = WikiCompiler(config, store, sanitizer)
     compiler.write_index_md(lint_wiki(config, store, sanitizer), res["period"].split("~")[-1].strip())
 
@@ -142,7 +139,7 @@ def cmd_blog_ideas(args: argparse.Namespace) -> int:
     compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
 
     def _fmt(d: Dict[str, Any]) -> None:
-        print(f"=== Blog Ideas & Practical-Tech-Writing Outlines ===")
+        print("=== Blog Ideas & Practical-Tech-Writing Outlines ===")
         print(f"Aster posts analyzed: {d['aster_posts_analyzed']} | Ranked gaps: {d['candidates_count']}")
         print(f"Topic Pool: {d['pool_file']}")
         for o in d["outlines"]:
@@ -155,9 +152,13 @@ def cmd_blog_ideas(args: argparse.Namespace) -> int:
 
 def cmd_pitfalls(args: argparse.Namespace) -> int:
     config, store, sanitizer = _make_runtime(args.config)
-    res = generate_pitfalls_checklist(
-        config, store, domain=args.domain, sanitizer=sanitizer
-    )
+    try:
+        res = generate_pitfalls_checklist(
+            config, store, domain=args.domain, sanitizer=sanitizer
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     compiler = WikiCompiler(config, store, sanitizer)
     lint_rep = lint_wiki(config, store, sanitizer)
     compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
@@ -177,14 +178,16 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
     def _fmt(d: Dict[str, Any]) -> None:
         s = d["summary"]
-        print(f"=== Wiki Health Lint Report ===")
-        print(f"Health Score       : {d['health_score']}/100")
-        print(f"Pages Checked      : {d['pages_checked']} | Vault Files Audited: {d['files_audited']}")
-        print(f"Broken Wikilinks   : {s['broken_links']}")
-        print(f"Orphan Nodes       : {s['orphan_pages']}")
-        print(f"Missing Provenance : {s['missing_provenance']}")
-        print(f"Stale Topics (>{d['stale_threshold_days']}d): {s['stale_pages']}")
-        print(f"Sanitization Leaks : {s['sanitization_leaks']}")
+        print("=== Wiki Health Lint Report ===")
+        print(f"Health Score         : {d['health_score']}/100")
+        print(f"Pages Checked        : {d['pages_checked']} | Vault Files Audited: {d['files_audited']}")
+        print(f"Broken Wikilinks     : {s['broken_links']}")
+        print(f"Missing Disk Files   : {s.get('missing_files_on_disk', 0)}")
+        print(f"Unindexed Vault Files: {s.get('unindexed_vault_files', 0)}")
+        print(f"Orphan Nodes         : {s['orphan_pages']}")
+        print(f"Missing Provenance   : {s['missing_provenance']}")
+        print(f"Stale Topics (>{d['stale_threshold_days']}d)  : {s['stale_pages']}")
+        print(f"Sanitization Leaks   : {s['sanitization_leaks']}")
         if d["issues"]:
             print("\nFindings:")
             for iss in d["issues"]:
@@ -193,7 +196,12 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 print(f"  [{iss['severity'].upper():8s}] ({iss['code']}) {prefix}{iss['message']}")
 
     _print_result(res, args.json, _fmt)
-    return 1 if res["summary"]["sanitization_leaks"] > 0 or res["summary"]["broken_links"] > 0 else 0
+    bad = (
+        res["summary"]["sanitization_leaks"] > 0
+        or res["summary"]["broken_links"] > 0
+        or res["summary"].get("missing_files_on_disk", 0) > 0
+    )
+    return 1 if bad else 0
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
@@ -204,7 +212,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
     stats["lint_summary"] = lint_rep["summary"]
 
     def _fmt(d: Dict[str, Any]) -> None:
-        print(f"=== Personal OKF / LLM Wiki Stats ===")
+        print("=== Personal OKF / LLM Wiki Stats ===")
         print(f"Sources Total       : {d['sources_total']} {d['sources_by_ingestor']}")
         print(f"Sanitized Redactions: {d['total_sanitized_redactions']} {d['redactions_by_category']}")
         print(f"Wiki Pages Total    : {d['pages_total']} {d['pages_by_type']}")
@@ -226,6 +234,8 @@ def cmd_distill(args: argparse.Namespace) -> int:
     pit = generate_pitfalls_checklist(config, store, sanitizer=sanitizer)
     lint_rep = lint_wiki(config, store, sanitizer)
     compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
+    # Re-lint after INDEX.md update so reported lint includes final INDEX.md
+    lint_rep = lint_wiki(config, store, sanitizer)
 
     payload = {
         "ingest": ing,
@@ -243,15 +253,18 @@ def cmd_distill(args: argparse.Namespace) -> int:
             f"(redactions={d['ingest']['total_redactions']})"
         )
         print(
-            f"Compile: {d['compile']['concepts']} concepts, {d['compile']['patterns']} patterns, "
-            f"{d['compile']['decisions']} decisions, {d['compile']['links']} links"
+            f"Compile: {d['compile']['concepts']} concepts (dynamic={d['compile'].get('dynamic_concepts', 0)}), "
+            f"{d['compile']['patterns']} patterns, {d['compile']['decisions']} decisions, "
+            f"{d['compile']['links']} links"
         )
         print(f"Review : {d['review']['file_path']} (~{d['review']['reflection_chars']} chars)")
         print(f"Blogs  : {d['blog_ideas']['pool_file']} + {len(d['blog_ideas']['outlines'])} outlines")
         print(f"Pitfall: {d['pitfalls']['file_path']} ({d['pitfalls']['total_items']} items)")
         print(
             f"Lint   : {d['lint']['health_score']}/100 "
-            f"(broken={d['lint']['summary']['broken_links']}, leaks={d['lint']['summary']['sanitization_leaks']})"
+            f"(broken={d['lint']['summary']['broken_links']}, "
+            f"missing_disk={d['lint']['summary'].get('missing_files_on_disk', 0)}, "
+            f"leaks={d['lint']['summary']['sanitization_leaks']})"
         )
 
     _print_result(payload, args.json, _fmt)
@@ -301,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pit.add_argument("--domain", default=None, help="Filter by domain (e.g. ai-agent, backend-distributed, frontend-ui, testing-qa, security-auth)")
     p_pit.set_defaults(func=cmd_pitfalls)
 
-    p_lint = sub.add_parser("lint", help="Run Wiki health checks (orphans, broken links, staleness, leak audit)")
+    p_lint = sub.add_parser("lint", help="Run Wiki health checks (orphans, broken links, disk sync, staleness, leak audit)")
     p_lint.set_defaults(func=cmd_lint)
 
     p_stats = sub.add_parser("stats", help="Display Wiki knowledge topology & sanitization metrics")

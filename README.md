@@ -1,8 +1,18 @@
 # Personal OKF / LLM Wiki — 个人知识蒸馏与复盘引擎
 
-> **“RAG 像解释器，LLM Wiki 像编译器；编译后的 OKF 0.2 Markdown 是人类与 AI 共享的一等公民，SQLite FTS5 是高速检索引擎。”**
+> **“RAG 像解释器，LLM Wiki 像编译器；编译后的 OKF 0.2 Markdown 是人类与 AI 共享的一等公民，SQLite FTS5 + 图谱 PPR 混合检索是零依赖本地引擎。”**
 
-一套完全脱离企业内网绑定、**零第三方重依赖**（纯 Python 3 标准库 + SQLite FTS5 + 原生 HTML/CSS/JS）、离线 100% 可用的个人长期知识复利引擎。自动把分散在个人博客、脱敏工程经验、近期 Git 演进主题与随手 `inbox/` 笔记中的高价值知识，增量编译成带双向链接（`[[wikilink]]`）、来源溯源（Provenance）和信任信号的 OKF 0.2 个人知识库，并一键产出周度复盘、博客空白选题大纲与 PR 前避坑自查清单。
+[![CI](https://github.com/HuangJingwang/personal-llm-wiki/actions/workflows/ci.yml/badge.svg)](https://github.com/HuangJingwang/personal-llm-wiki/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/HuangJingwang/personal-llm-wiki?color=2d56c8)](https://github.com/HuangJingwang/personal-llm-wiki/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](#快速开始)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-zero%20stdlib%20only-brightgreen.svg)](#核心特性)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+
+[项目介绍](https://www.asterh.me/projects/personal-llm-wiki) · [架构深挖文章](https://www.asterh.me/posts/personal-llm-wiki-design) · [更新日志](CHANGELOG.md)
+
+![Personal OKF / LLM Wiki Web 工作台实景](docs/assets/workbench-preview.png)
+
+一套完全脱离企业内网绑定、**零第三方重依赖**（纯 Python 3 标准库 + SQLite FTS5 + 原生 HTML/CSS/JS）、离线 100% 可用的个人长期知识复利引擎。自动把分散在个人博客、脱敏工程经验、近期 Git 演进主题与随手 `inbox/` 笔记中的高价值知识，增量编译成带双向链接（`[[wikilink]]`）、来源溯源（Provenance）和信任信号的 OKF 0.2 个人知识库，并一键产出周度复盘、博客空白选题大纲、PR 前避坑自查清单，以及供 AI Coding Agent 直接消费的 `llms.txt` 与 Context Pack。
 
 ---
 
@@ -21,7 +31,8 @@
      - `vault/INDEX.md` & `vault/LOG.md`：OKF 0.2 全局目录、拓扑统计与变更日志；
      - `data/graph.json`：知识图谱节点、加权双向边与领域社区聚类。
    - **双模式蒸馏**：默认 `local` 模式（确定性、零费用、100% 离线）；可选 `llm` 模式（标准库 `urllib` 接入任意 OpenAI-compatible Endpoint，出站与入站均过脱敏器）。
-   - **中英文混合 SQLite FTS5**：内置 CJK unigram/bigram + 英文词元索引，毫秒级精准检索中文短语与英文技术术语。
+   - **混合检索（FTS5 BM25 + HippoRAG PPR + RRF）**：内置 CJK unigram/bigram + 英文词元 FTS5 索引，与知识图谱上的个性化 PageRank（Personalized PageRank）多跳扩散通过 RRF（`k=60`）融合排序，无需外部向量库或 GPU 即可召回跨概念关联页面。
+   - **AI 一等公民接口（Graph-RAG Q&A + `llms.txt` + Context Pack）**：提供 `POST /api/ask`（与 `wiki_cli.py ask`）离线/在线可溯源问答、`GET /api/llms.txt`（与 `wiki_cli.py llms-txt`）标准目录，以及按页面/领域一键导出的限长 AI Context Pack（`/api/export/context-pack`）。
    - **Wiki 健康巡检器（`lint`）**：自动排查断链 `[[wikilink]]`、孤岛节点、缺失 Provenance、长期未更新主题（staleness）以及全库脱敏泄露复核（0 容忍）。
 
 3. **三大高复利生成器 (`wiki_engine/generators/`)**
@@ -29,8 +40,8 @@
    - **博客选题池与写作大纲 (`blog-ideas`)**：交叉比对近期高频工程主题/经验包与已发布博客，挖掘高含金量空白主题，按 `practical-tech-writing` 风格生成优先级选题池 + 3 篇可直接动笔的深度写作大纲（落盘 `vault/drafts/`）。
    - **领域反模式 / PR 前避坑自查清单 (`pitfalls`)**：按领域与风险等级（`CRITICAL`/`HIGH`/`MEDIUM`）蒸馏可勾选自查清单（落盘 `vault/checklists/`）。
 
-4. **杂志感零依赖 Web 工作台 (`server.py` + `web/`)**
-   - 支持亮色（温润纸感）/ 暗色（深墨质感）一键切换，内置四大视图：**知识图谱**（交互式 SVG 力导向聚类图）、**Wiki 阅读与 FTS5 检索**（可点 `[[wikilink]]` + 右侧 Backlinks 与 Provenance）、**复盘与博客工坊**（可勾选自查清单 + 一键复制 Markdown + 一键重新蒸馏）、**留痕与健康审计**。
+4. **暖纸编辑台风格零依赖 Web 工作台 (`server.py` + `web/`)**
+   - 支持亮色（温润纸感）/ 暗色（深墨质感）一键切换、全局 `⌘K / Ctrl+K` 命令面板与移动优先 0px 溢出阅读体验，内置四大视图：**知识图谱**（可拖拽聚类图 + 领域筛选）、**Wiki 阅读与混合检索**（可点 `[[wikilink]]` + 实时溯源问答 + 一键导出 AI Context Pack）、**复盘与博客工坊**（可勾选自查清单 + 一键复制 Markdown）、**留痕与健康审计**（一键在线 Lint）。
 
 ---
 
@@ -38,23 +49,28 @@
 
 ### 环境要求
 
-- Python 3.9+（仅依赖标准库与内置 SQLite FTS5，无需 `pip install` 任何第三方包）
+- Python 3.10+（仅依赖标准库与内置 SQLite FTS5，无需 `pip install` 任何第三方包）
 
-### 1. 配置本地数据源
+### 1. 一键同步个人博客并完成首轮蒸馏（推荐）
 
-复制模板并按本机实际路径创建 `config.local.json`（已被 `.gitignore` 忽略，绝不会提交到 Git）：
+无需手改配置，直接指向你的博客导出文件（如 Aster `public-content.json`），默认仅同步已发布的公开内容并自动过 7 层脱敏：
+
+```bash
+# 单次同步并编译 + 生成周报 / 选题 / 避坑清单 + 健康巡检
+python3 wiki_cli.py sync-blog /path/to/public-content.json --distill
+
+# 若希望记住该路径到已被 gitignore 的 config.local.json：
+python3 wiki_cli.py sync-blog /path/to/public-content.json --save-local-config --distill
+```
+
+或者复制模板自定义多数据源（`config.local.json` 已被 `.gitignore` 忽略，绝不会提交到 Git）：
 
 ```bash
 cp config.example.json config.local.json
-```
-
-### 2. 一键完成首轮完整蒸馏
-
-```bash
 python3 wiki_cli.py distill --days 7
 ```
 
-或分步执行：
+也可分步执行：
 
 ```bash
 python3 wiki_cli.py ingest          # 只读增量采集 + 脱敏清洗
@@ -66,22 +82,23 @@ python3 wiki_cli.py lint            # 健康巡检：断链 / 孤岛 / 陈旧主
 python3 wiki_cli.py stats           # 查看拓扑与脱敏统计
 ```
 
-### 3. 毫秒级中英文 FTS5 检索
+### 2. 毫秒级混合检索、Graph-RAG 问答与 `llms.txt` 导出
 
 ```bash
 python3 wiki_cli.py search "前后台分离"
 python3 wiki_cli.py search "OKF" --type concept
-python3 wiki_cli.py search "死锁 ES"
+python3 wiki_cli.py ask "Voice Agent 工具调用超时怎样防止重复写入？"
+python3 wiki_cli.py llms-txt --out data/llms.txt
 ```
 
-### 4. 启动交互式 Web 工作台
+### 3. 启动交互式 Web 工作台
 
 ```bash
 python3 wiki_cli.py serve --port 8790
 # 浏览器打开 http://127.0.0.1:8790
 ```
 
-### 5. 可选：启用 LLM 深度增强模式
+### 4. 可选：启用 LLM 深度增强模式
 
 ```bash
 export WIKI_LLM_BASE_URL="https://api.openai.com/v1"

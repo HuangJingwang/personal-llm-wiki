@@ -10,6 +10,9 @@ Subcommands:
   pitfalls    Distill anti-patterns & experiences into a checkable Pre-PR checklist
   lint        Run Wiki health checks (orphans, broken links, disk sync, staleness, leak audit)
   stats       Display knowledge topology & sanitization metrics
+  sync-blog   One-command incremental sync from Aster public-content.json (with optional --distill)
+  ask         Grounded Graph-RAG Q&A over Hybrid FTS5 + HippoRAG PPR retrieval
+  llms-txt    Export standard llms.txt directory index for AI coding agents
   distill     Run full pipeline: ingest -> compile -> review -> blog-ideas -> pitfalls -> lint
   serve       Launch zero-dependency interactive Web Workbench (default port 8790)
 """
@@ -18,7 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from wiki_engine.compiler import WikiCompiler
@@ -29,10 +34,12 @@ from wiki_engine.generators import (
     generate_weekly_review,
 )
 from wiki_engine.ingestors import run_all_ingestors
+from wiki_engine.ingestors.aster_ingestor import AsterIngestor
 from wiki_engine.linter import lint_wiki
+from wiki_engine.rag_export import ask_wiki, build_llms_txt
 from wiki_engine.sanitizer import Sanitizer
 from wiki_engine.server import run_server
-from wiki_engine.store import WikiStore
+from wiki_engine.store import WikiStore, utc_now_iso
 
 
 def _make_runtime(config_path: Optional[str]) -> tuple:
@@ -271,6 +278,171 @@ def cmd_distill(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sync_blog(args: argparse.Namespace) -> int:
+    config, store, sanitizer = _make_runtime(args.config)
+    raw_source = args.source
+    if not raw_source:
+        raw_source = str(config.sources.get("aster_public_content", {}).get("path") or "").strip()
+    if not raw_source:
+        print("Error: Provide a path to public-content.json or configure sources.aster_public_content.path.", file=sys.stderr)
+        return 2
+
+    source_path = Path(os.path.expanduser(os.path.expandvars(raw_source)))
+    if not source_path.is_absolute():
+        source_path = (Path.cwd() / source_path).resolve()
+    if not source_path.exists() or not source_path.is_file():
+        print(f"Error: Blog content JSON not found: {source_path}", file=sys.stderr)
+        return 2
+
+    started_at = utc_now_iso()
+    stats = AsterIngestor(store, sanitizer).ingest(
+        source_path, include_drafts=bool(args.include_drafts)
+    )
+    st_dict = stats.to_dict()
+    run_id = store.record_run(
+        action="sync-blog",
+        mode=args.mode,
+        ingested_count=st_dict["inserted"],
+        skipped_count=st_dict["skipped"],
+        updated_count=st_dict["updated"],
+        total_redactions=st_dict["total_redactions"],
+        redactions_map=st_dict["redactions_map"],
+        details={"source_file": source_path.name, "include_drafts": bool(args.include_drafts)},
+        started_at=started_at,
+    )
+    store.add_audit_log(
+        event_type="sync-blog",
+        summary=(
+            f"Blog sync run #{run_id} ({source_path.name}): +{st_dict['inserted']} new, "
+            f"~{st_dict['updated']} updated, ={st_dict['skipped']} skipped, "
+            f"{st_dict['total_redactions']} sanitized redactions."
+        ),
+        payload={"run_id": run_id, "redactions": st_dict["redactions_map"]},
+    )
+
+    saved_config_path: Optional[str] = None
+    if args.save_local_config:
+        local_cfg_path = config.root_dir / "config.local.json"
+        existing: Dict[str, Any] = {}
+        if local_cfg_path.exists():
+            try:
+                loaded = json.loads(local_cfg_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    existing = loaded
+            except (OSError, json.JSONDecodeError):
+                existing = {}
+        sources_block = existing.setdefault("sources", {})
+        if not isinstance(sources_block, dict):
+            sources_block = {}
+            existing["sources"] = sources_block
+        sources_block["aster_public_content"] = {
+            "enabled": True,
+            "path": str(source_path),
+        }
+        local_cfg_path.write_text(
+            json.dumps(existing, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        saved_config_path = str(local_cfg_path)
+
+    payload: Dict[str, Any] = {
+        "run_id": run_id,
+        "source_file": source_path.name,
+        "sync": st_dict,
+        "saved_local_config": saved_config_path,
+    }
+
+    if args.distill:
+        compiler = WikiCompiler(config, store, sanitizer)
+        comp = compiler.compile(mode=args.mode)
+        rev = generate_weekly_review(config, store, days=args.days, mode=args.mode, sanitizer=sanitizer)
+        ideas = generate_blog_ideas(config, store, mode=args.mode, sanitizer=sanitizer)
+        pit = generate_pitfalls_checklist(config, store, sanitizer=sanitizer)
+        lint_rep = lint_wiki(config, store, sanitizer)
+        compiler.write_index_md(lint_rep, lint_rep["checked_at"][:10])
+        lint_rep = lint_wiki(config, store, sanitizer)
+        payload["distill"] = {
+            "compile": comp,
+            "review": rev,
+            "blog_ideas": ideas,
+            "pitfalls": pit,
+            "lint": lint_rep,
+        }
+
+    def _fmt(d: Dict[str, Any]) -> None:
+        s = d["sync"]
+        print(f"=== Sync Blog Run #{d['run_id']} ({d['source_file']}) ===")
+        print(
+            f"Inserted: {s['inserted']} | Updated: {s['updated']} | "
+            f"Skipped (unchanged): {s['skipped']} | Redactions: {s['total_redactions']}"
+        )
+        if d.get("saved_local_config"):
+            print(f"Saved local config: {d['saved_local_config']}")
+        if "distill" in d:
+            dist = d["distill"]
+            print(
+                f"Compiled: {dist['compile']['concepts']} concepts, "
+                f"{dist['compile']['patterns']} patterns, {dist['compile']['decisions']} decisions, "
+                f"{dist['compile']['links']} links"
+            )
+            print(
+                f"Lint    : {dist['lint']['health_score']}/100 "
+                f"(broken={dist['lint']['summary']['broken_links']}, "
+                f"leaks={dist['lint']['summary']['sanitization_leaks']})"
+            )
+
+    _print_result(payload, args.json, _fmt)
+    if "distill" in payload and payload["distill"]["lint"]["summary"]["sanitization_leaks"] > 0:
+        return 1
+    return 0
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    config, store, sanitizer = _make_runtime(args.config)
+    question = " ".join(args.question).strip()
+    try:
+        res = ask_wiki(config, store, question, sanitizer=sanitizer, mode=args.mode)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    def _fmt(d: Dict[str, Any]) -> None:
+        rs = d.get("retrieval_stats") or {}
+        print(
+            f"=== Graph-RAG Ask (mode={d.get('mode')}, search={rs.get('match_mode')}, "
+            f"fts={rs.get('fts_wiki_hits', 0)}, ppr={rs.get('ppr_multihop_hits', 0)}, "
+            f"{rs.get('latency_ms', 0)}ms) ==="
+        )
+        print(d.get("answer_markdown", ""))
+        cites = d.get("citations_wiki") or []
+        if cites:
+            print("\nWiki Citations:")
+            for c in cites:
+                print(f"  - [{c.get('page_type', 'page')}] {c.get('page_id')} — {c.get('title')}")
+
+    _print_result(res, args.json, _fmt)
+    return 0
+
+
+def cmd_llms_txt(args: argparse.Namespace) -> int:
+    config, store, _ = _make_runtime(args.config)
+    text = build_llms_txt(config, store)
+    if args.out:
+        out_path = Path(os.path.expanduser(args.out)).resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        if args.json:
+            print(json.dumps({"out": str(out_path), "char_count": len(text)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Wrote llms.txt ({len(text)} chars) -> {out_path}")
+        return 0
+    if args.json:
+        print(json.dumps({"content": text, "char_count": len(text)}, ensure_ascii=False, indent=2))
+    else:
+        print(text, end="" if text.endswith("\n") else "\n")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     config, store, sanitizer = _make_runtime(args.config)
     run_server(config=config, store=store, sanitizer=sanitizer, host=args.host, port=args.port)
@@ -319,6 +491,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="Display Wiki knowledge topology & sanitization metrics")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_sync = sub.add_parser("sync-blog", help="Incrementally sync Aster public-content.json into local Wiki")
+    p_sync.add_argument("source", nargs="?", default=None, help="Path to public-content.json (defaults to config path)")
+    p_sync.add_argument("--distill", action="store_true", help="Also compile Wiki, generate review/ideas/pitfalls & lint")
+    p_sync.add_argument("--days", type=int, default=7, help="Days window for weekly review when --distill is set")
+    p_sync.add_argument("--mode", choices=["local", "llm"], default="local")
+    p_sync.add_argument("--include-drafts", action="store_true", help="Include unpublished/non-public entries")
+    p_sync.add_argument("--save-local-config", action="store_true", help="Persist source path into gitignored config.local.json")
+    p_sync.set_defaults(func=cmd_sync_blog)
+
+    p_ask = sub.add_parser("ask", help="Grounded Graph-RAG Q&A via Hybrid FTS5 + HippoRAG PPR")
+    p_ask.add_argument("question", nargs="+", help="Question to answer using compiled Wiki pages")
+    p_ask.add_argument("--mode", choices=["local", "llm"], default="local")
+    p_ask.set_defaults(func=cmd_ask)
+
+    p_llms = sub.add_parser("llms-txt", help="Export standard llms.txt directory index for AI agents")
+    p_llms.add_argument("--out", default=None, help="Optional file path to write llms.txt")
+    p_llms.set_defaults(func=cmd_llms_txt)
 
     p_distill = sub.add_parser("distill", help="Run complete end-to-end distillation pipeline")
     p_distill.add_argument("--days", type=int, default=7)

@@ -13,7 +13,7 @@ from .base import BaseIngestor, IngestStats
 class AsterIngestor(BaseIngestor):
     name = "aster"
 
-    def ingest(self, json_path: Path) -> IngestStats:
+    def ingest(self, json_path: Path, *, include_drafts: bool = False) -> IngestStats:
         stats = IngestStats(ingestor=self.name)
         if not json_path.exists():
             stats.warnings.append(f"Aster content file not found: {json_path.name}")
@@ -32,6 +32,13 @@ class AsterIngestor(BaseIngestor):
         for item in entries:
             if not isinstance(item, dict):
                 continue
+            if not include_drafts:
+                status = str(item.get("status") or "").strip().lower()
+                visibility = str(item.get("visibility") or "").strip().lower()
+                if status and status != "published":
+                    continue
+                if visibility and visibility != "public":
+                    continue
             slug = str(item.get("slug") or item.get("id") or "").strip()
             title = str(item.get("title") or slug).strip()
             body = str(item.get("bodyMarkdown") or "").strip()

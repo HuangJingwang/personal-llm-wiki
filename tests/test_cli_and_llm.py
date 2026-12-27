@@ -195,6 +195,79 @@ class TestCLIAndLLM(unittest.TestCase):
             srv.server_close()
             t.join(timeout=2)
 
+    def test_sync_blog_ask_and_llms_txt_cli_subcommands(self) -> None:
+        blog_json = self.root / "public-content.json"
+        blog_json.write_text(
+            json.dumps(
+                [
+                    {
+                        "id": "post-public-1",
+                        "slug": "voice-agent-write-once",
+                        "type": "post",
+                        "status": "published",
+                        "visibility": "public",
+                        "publishedAt": "2026-12-26",
+                        "title": "Voice Agent 幂等重试实践",
+                        "summary": "Write-Once 幂等键防止工具超时重复写入。",
+                        "tags": ["Voice Agent", "write-once", "OKF"],
+                        "bodyMarkdown": "# Voice Agent\n工具调用超时通过 Write-Once 幂等键确保零重复写入，避免在 https://internal.corp-demo.example/v1 泄露凭据。",
+                    },
+                    {
+                        "id": "post-draft-skip",
+                        "slug": "unfinished-draft",
+                        "type": "post",
+                        "status": "draft",
+                        "visibility": "public",
+                        "publishedAt": "2026-12-26",
+                        "title": "草稿不应导入",
+                        "bodyMarkdown": "草稿内容",
+                    },
+                    {
+                        "id": "post-private-skip",
+                        "slug": "private-note",
+                        "type": "post",
+                        "status": "published",
+                        "visibility": "private",
+                        "publishedAt": "2026-12-26",
+                        "title": "私密内容不应导入",
+                        "bodyMarkdown": "私密内容",
+                    },
+                ],
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # 1. Sync public posts only + distill end-to-end
+        sync1 = self._run_cli_json("sync-blog", str(blog_json), "--distill")
+        self.assertEqual(sync1["sync"]["inserted"], 1)
+        self.assertEqual(sync1["sync"]["skipped"], 0)
+        self.assertGreaterEqual(sync1["sync"]["total_redactions"], 1)
+        self.assertEqual(sync1["distill"]["lint"]["summary"]["sanitization_leaks"], 0)
+        self.assertEqual(sync1["distill"]["lint"]["summary"]["broken_links"], 0)
+
+        # 2. Second sync is content-hash idempotent (0 inserted, 1 skipped)
+        sync2 = self._run_cli_json("sync-blog", str(blog_json))
+        self.assertEqual(sync2["sync"]["inserted"], 0)
+        self.assertEqual(sync2["sync"]["skipped"], 1)
+
+        # 3. Grounded Graph-RAG ask CLI returns cited local synthesis
+        ans = self._run_cli_json("ask", "Write-Once", "Voice", "Agent")
+        self.assertEqual(ans["mode"], "local")
+        self.assertGreaterEqual(len(ans["citations_wiki"]), 1)
+        self.assertIn("retrieval_stats", ans)
+
+        # 4. llms-txt CLI exports standard AI directory file
+        llms_out = self.root / "out" / "llms.txt"
+        llms_res = self._run_cli_json("llms-txt", "--out", str(llms_out))
+        self.assertTrue(llms_out.exists())
+        self.assertGreater(llms_res["char_count"], 50)
+        self.assertIn("CLI Test Wiki", llms_out.read_text(encoding="utf-8"))
+
+        # 5. Missing blog file exits cleanly with code 2
+        missing_code = wiki_cli.main(["--config", str(self.cfg_path), "sync-blog", str(self.root / "nope.json")])
+        self.assertEqual(missing_code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

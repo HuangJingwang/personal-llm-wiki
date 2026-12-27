@@ -12,19 +12,20 @@
       <span class="brand-mark">OKF</span>
       <div>
         <h1 class="brand-title" id="wikiTitle">Personal OKF / LLM Wiki</h1>
-        <p class="brand-sub">编译型个人知识复利与复盘工作台 · 离线优先 · 强脱敏</p>
+        <p class="brand-sub">编译型个人知识复利与复盘工作台 · 离线优先 · 强脱敏 · 人机分区</p>
       </div>
     </div>
 
-    <nav class="nav-tabs" role="tablist">
-      <button class="nav-tab active" data-view="graph">知识图谱</button>
-      <button class="nav-tab" data-view="wiki">Wiki 阅读与检索</button>
-      <button class="nav-tab" data-view="studio">复盘与博客工坊</button>
-      <button class="nav-tab" data-view="audit">留痕与健康审计</button>
+    <nav class="nav-tabs" role="tablist" aria-label="主视图导航">
+      <button class="nav-tab active" role="tab" aria-selected="true" data-view="graph">知识图谱</button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-view="wiki">Wiki 阅读与检索</button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-view="studio">复盘与博客工坊</button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-view="audit">留痕与健康审计</button>
     </nav>
 
     <div class="topbar-actions">
       <span class="health-pill" id="healthPill" title="Wiki Lint 健康分">健康 --</span>
+      <button class="btn btn-secondary" id="newInboxBtn" title="快速记录随笔并写入 inbox/">+ 随笔</button>
       <button class="btn btn-primary" id="distillBtn" title="重新采集、脱敏、编译并生成复盘与选题">一键蒸馏</button>
       <button class="btn btn-ghost" id="themeToggle" title="切换亮/暗主题">暗色</button>
     </div>
@@ -32,7 +33,7 @@
 
   <main class="workspace">
     <!-- VIEW 1: Knowledge Graph -->
-    <section class="view active" id="view-graph">
+    <section class="view active" id="view-graph" aria-label="知识图谱">
       <div class="graph-toolbar">
         <div class="filter-group" id="graphTypeFilters">
           <button class="chip active" data-type="all">全部节点</button>
@@ -40,33 +41,44 @@
           <button class="chip" data-type="pattern"><span class="dot dot-pattern"></span>模式 Pattern</button>
           <button class="chip" data-type="decision"><span class="dot dot-decision"></span>决策 ADR</button>
         </div>
-        <div class="graph-meta" id="graphStatsMeta">加载图谱中...</div>
+        <div class="graph-toolbar-right">
+          <div class="graph-zoom-controls" aria-label="图谱缩放控制">
+            <button class="btn btn-ghost btn-sm" id="graphZoomOutBtn" title="缩小图谱" aria-label="缩小图谱">−</button>
+            <span class="zoom-level" id="graphZoomLabel">100%</span>
+            <button class="btn btn-ghost btn-sm" id="graphZoomInBtn" title="放大图谱" aria-label="放大图谱">+</button>
+            <button class="btn btn-ghost btn-sm" id="graphResetViewBtn" title="重置视图">重置视图</button>
+          </div>
+          <div class="graph-meta" id="graphStatsMeta">加载图谱中...</div>
+        </div>
       </div>
 
       <div class="graph-stage">
-        <div class="graph-canvas-wrap">
-          <svg id="graphSvg" viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet"></svg>
-          <div class="graph-legend" id="communityLegend"></div>
+        <div class="graph-main-col">
+          <div class="graph-canvas-wrap">
+            <svg id="graphSvg" viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet" aria-label="交互式知识图谱"></svg>
+          </div>
+          <div class="graph-legend-bar" id="communityLegend" aria-label="领域社区图例"></div>
         </div>
         <aside class="graph-inspector" id="graphInspector">
           <div class="empty-state">
             <h3>点击任意知识节点</h3>
-            <p>高亮其一跳双向关联网络，查看 OKF 信任信号与来源溯源，或直接进入 Wiki 深度阅读。</p>
+            <p>滚轮缩放、拖拽画布平移；点击节点高亮其一跳双向关联网络（不重跑布局），查看 OKF 信任信号与来源溯源，或直接进入 Wiki 深度阅读。</p>
           </div>
         </aside>
       </div>
     </section>
 
     <!-- VIEW 2: Wiki Reader & FTS5 Search -->
-    <section class="view" id="view-wiki">
+    <section class="view" id="view-wiki" aria-label="Wiki 阅读与检索">
       <div class="wiki-layout">
         <aside class="wiki-sidebar">
           <div class="search-box">
             <input
               type="search"
               id="ftsInput"
-              placeholder="FTS5 毫秒检索（支持中英文，按 / 聚焦）"
+              placeholder="FTS5 毫秒检索（支持 json_schema / 中文，按 / 聚焦）"
               autocomplete="off"
+              aria-label="FTS5 全文检索"
             />
             <span class="search-latency" id="searchLatency"></span>
           </div>
@@ -89,7 +101,7 @@
         <article class="wiki-reader" id="wikiReader">
           <div class="empty-state">
             <h2>选择左侧任意知识卡片</h2>
-            <p>所有页面均为 OKF 0.2 标准 Markdown，支持 <code>[[wikilink]]</code> 点击跳转与来源溯源。</p>
+            <p>所有页面均为 OKF 0.2 标准 Markdown，支持 <code>[[wikilink]]</code> 点击跳转、来源溯源与 <code>HUMAN</code> 个人批注持久保留。</p>
           </div>
         </article>
 
@@ -111,7 +123,7 @@
     </section>
 
     <!-- VIEW 3: Review & Blog Studio -->
-    <section class="view" id="view-studio">
+    <section class="view" id="view-studio" aria-label="复盘与博客工坊">
       <div class="studio-header">
         <div class="filter-group" id="studioSubtabs">
           <button class="chip active" data-studio="review">周度复盘与感悟</button>
@@ -128,7 +140,7 @@
     </section>
 
     <!-- VIEW 4: Audit & Lint Health -->
-    <section class="view" id="view-audit">
+    <section class="view" id="view-audit" aria-label="留痕与健康审计">
       <div class="kpi-grid" id="auditKpis"></div>
 
       <div class="audit-grid">
@@ -149,31 +161,84 @@
         </section>
       </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3>采集与蒸馏留痕日志</h3>
-          <span class="muted" id="runCountLabel"></span>
-        </div>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr>
-                <th>Run #</th>
-                <th>动作</th>
-                <th>模式</th>
-                <th>新增 / 更新 / 跳过</th>
-                <th>脱敏拦截</th>
-                <th>完成时间 (UTC)</th>
-              </tr>
-            </thead>
-            <tbody id="auditRunsTbody"></tbody>
-          </table>
-        </div>
-      </section>
+      <div class="audit-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h3>采集与蒸馏留痕日志</h3>
+            <span class="muted" id="runCountLabel"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Run #</th>
+                  <th>动作</th>
+                  <th>模式</th>
+                  <th>新增 / 更新 / 跳过</th>
+                  <th>脱敏拦截</th>
+                  <th>完成时间 (UTC)</th>
+                </tr>
+              </thead>
+              <tbody id="auditRunsTbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>最近审计事件 (Audit Logs)</h3>
+            <span class="muted" id="auditLogCountLabel"></span>
+          </div>
+          <div id="auditLogsList" class="issues-list"></div>
+        </section>
+      </div>
     </section>
   </main>
 
-  <div class="toast hidden" id="toast"></div>
-  <script src="/app.js"></script>
+  <!-- Quick Inbox Modal -->
+  <div class="modal-backdrop hidden" id="inboxModal" role="dialog" aria-modal="true" aria-labelledby="inboxModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="inboxModalTitle">新建个人随笔（写入 inbox/）</h3>
+        <button class="btn btn-ghost btn-sm" id="closeInboxModalBtn" aria-label="关闭弹窗">✕</button>
+      </div>
+      <form id="inboxForm" class="modal-form">
+        <label class="field-label">
+          标题 *
+          <input type="text" id="inboxTitleInput" required placeholder="例如：高并发幂等重试边界思考" />
+        </label>
+        <div class="field-row">
+          <label class="field-label">
+            所属领域
+            <select id="inboxDomainSelect">
+              <option value="">自动判定</option>
+              <option value="ai-agent">AI Agent 与多模态系统</option>
+              <option value="knowledge-architecture">知识架构与 OKF / RAG</option>
+              <option value="backend-distributed">高并发后端与分布式基础</option>
+              <option value="testing-qa">自动化测试、Evals 与质量门禁</option>
+              <option value="frontend-ui">前端交互与浮层治理</option>
+              <option value="security-auth">权限模型与安全防线</option>
+              <option value="general-engineering">通用工程实践</option>
+            </select>
+          </label>
+          <label class="field-label">
+            标签（逗号分隔）
+            <input type="text" id="inboxTagsInput" placeholder="OKF, Grounding, 反思" />
+          </label>
+        </div>
+        <label class="field-label">
+          正文（Markdown，保存前自动经 Sanitizer 强脱敏） *
+          <textarea id="inboxBodyInput" rows="7" required placeholder="记录真实问题现场、核心机制与关键取舍..."></textarea>
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" id="cancelInboxBtn">取消</button>
+          <button type="submit" class="btn btn-primary" id="saveInboxBtn">保存并立即入库</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/js/main.js"></script>
 </body>
 </html>

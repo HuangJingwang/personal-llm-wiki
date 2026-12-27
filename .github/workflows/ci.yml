@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.9", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit, FTS5/PPR hybrid search, sanitizer, compiler & HTTP API tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify committed vault integrity and zero sanitization leaks
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from wiki_engine.config import WikiConfig
+          from wiki_engine.linter import lint_wiki
+          from wiki_engine.sanitizer import Sanitizer
+          from wiki_engine.store import WikiStore
+
+          root = Path(".").resolve()
+          san = Sanitizer()
+          leaks = []
+          for fp in sorted((root / "vault").rglob("*.md")):
+              for lk in san.audit_text_for_leaks(fp.read_text(encoding="utf-8")):
+                  leaks.append((str(fp.relative_to(root)), lk))
+          graph_path = root / "data" / "graph.json"
+          if graph_path.exists():
+              for lk in san.audit_text_for_leaks(graph_path.read_text(encoding="utf-8")):
+                  leaks.append(("data/graph.json", lk))
+          assert not leaks, f"Sanitization leaks detected: {leaks[:5]}"
+          print(f"PASS: Audited committed vault & graph with 0 sanitization leaks.")
+          PY

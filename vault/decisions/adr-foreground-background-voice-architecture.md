@@ -9,7 +9,7 @@ domain: "ai-agent"
 tags: ["ADR", "架构决策", "ai-agent"]
 status: "accepted"
 confidence: "high"
-sources_count: 16
+sources_count: 17
 source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
@@ -17,6 +17,10 @@ provenance:
   - source_id: "aster:voice-agent-practice-03-background-memory"
     title: "Voice Agent 实践与落地（三）：前后台分离与记忆管理"
     date: "2026-11-15"
+    kind: "aster_post"
+  - source_id: "aster:mina-agent-architecture"
+    title: "Mina Agent 架构设计 · 从多路输入流到可控输出流"
+    date: "2026-12-14"
     kind: "aster_post"
   - source_id: "aster:voice-agent-practice-02-realtime-pipeline"
     title: "Voice Agent 实践与落地（二）：从唤醒到多轮对话，拆解实时语音链路"
@@ -30,20 +34,27 @@ provenance:
     title: "Voice Agent 实践与落地（一）——模型接入"
     date: "2026-10-19"
     kind: "aster_post"
-  - source_id: "aster:mina-agent-architecture"
-    title: "Mina Agent 架构设计 · 从多路输入流到可控输出流"
-    date: "2026-12-14"
+  - source_id: "aster:voice-agent-practice-04-write-once"
+    title: "Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？"
+    date: "2026-11-22"
     kind: "aster_post"
   - source_id: "aster:voice-ai-and-voice-agents-primer-zh"
     title: "Voice AI 与 Voice Agent：图解入门指南（译）"
     date: "2026-12-01"
     kind: "aster_post"
+  - source_id: "aster:mina-meeting-video"
+    title: "用 Codex 做了一段 Mina 演示视频"
+    date: "2026-11-12"
+    kind: "aster_post"
 links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音视频 Pipeline]]", "[[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]", "[[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]", "[[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once
 
-> **决策状态**：`Accepted` ｜ **领域**：`AI Agent 与多模态系统` ｜ **依据来源**：16 份
+> **决策状态**：`Accepted` ｜ **领域**：`AI Agent 与多模态系统` ｜ **依据来源**：17 份
 
 ## 背景与约束 (Context)
 
@@ -78,10 +89,15 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 | 来源 ID | 标题 | 类型 | 日期 |
 |---|---|---|---|
 | `aster:voice-agent-practice-03-background-memory` | Voice Agent 实践与落地（三）：前后台分离与记忆管理 | `aster_post` | `2026-11-15` |
+| `aster:mina-agent-architecture` | Mina Agent 架构设计 · 从多路输入流到可控输出流 | `aster_post` | `2026-12-14` |
 | `aster:voice-agent-practice-02-realtime-pipeline` | Voice Agent 实践与落地（二）：从唤醒到多轮对话，拆解实时语音链路 | `aster_post` | `2026-11-14` |
 | `aster:voice-agent-practice-04-testing-and-evaluation` | Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测 | `aster_post` | `2026-11-23` |
 | `aster:voice-agent-practice-01-model-integration` | Voice Agent 实践与落地（一）——模型接入 | `aster_post` | `2026-10-19` |
-| `aster:mina-agent-architecture` | Mina Agent 架构设计 · 从多路输入流到可控输出流 | `aster_post` | `2026-12-14` |
-| `aster:voice-ai-and-voice-agents-primer-zh` | Voice AI 与 Voice Agent：图解入门指南（译） | `aster_post` | `2026-12-01` |
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
-| `aster:video-collector-architecture` | AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？ | `aster_post` | `2026-12-22` |
+| `aster:voice-ai-and-voice-agents-primer-zh` | Voice AI 与 Voice Agent：图解入门指南（译） | `aster_post` | `2026-12-01` |
+| `aster:mina-meeting-video` | 用 Codex 做了一段 Mina 演示视频 | `aster_post` | `2026-11-12` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

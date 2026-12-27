@@ -11,33 +11,28 @@ domain: "ai-agent"
 tags: ["engineering-pattern", "high", "ai-agent"]
 status: "active"
 confidence: "high"
-sources_count: 4
+sources_count: 2
 source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
 provenance:
   - source_id: "git-cluster:llm-structured-output-and-grounding"
     title: "高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding"
-    date: "2026-12-25"
+    date: "2026-12-27"
     kind: "git_theme_cluster"
   - source_id: "inbox:2026-12-25-structured-output-notes"
     title: "工程随笔：LLM 结构化输出容错与确定性 Grounding 备忘"
     date: "2026-12-25"
     kind: "inbox_note"
-  - source_id: "git:ai-meeting-assistant:30d"
-    title: "ai-meeting-assistant 近 30d 工程演进主题"
-    date: "2026-12-27"
-    kind: "git_theme_30d"
-  - source_id: "git:ai-meeting-assistant:7d"
-    title: "ai-meeting-assistant 近 7d 工程演进主题"
-    date: "2026-12-27"
-    kind: "git_theme_7d"
 links: ["[[concept/llm-structured-output-grounding|LLM 结构化输出容错与确定性 Grounding]]", "[[concept/llm-evaluation-and-replayer|LLM & Voice Agent 自动化评测体系]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # LLM 结构化输出容错、条目级降级与确定性 Grounding
 
-> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：4 份
+> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：2 份
 
 ## 问题场景
 
@@ -73,7 +68,10 @@ links: ["[[concept/llm-structured-output-grounding|LLM 结构化输出容错与�
 
 | 来源 ID | 标题 | 类型 | 日期 |
 |---|---|---|---|
-| `git-cluster:llm-structured-output-and-grounding` | 高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding | `git_theme_cluster` | `2026-12-25` |
+| `git-cluster:llm-structured-output-and-grounding` | 高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding | `git_theme_cluster` | `2026-12-27` |
 | `inbox:2026-12-25-structured-output-notes` | 工程随笔：LLM 结构化输出容错与确定性 Grounding 备忘 | `inbox_note` | `2026-12-25` |
-| `git:ai-meeting-assistant:30d` | ai-meeting-assistant 近 30d 工程演进主题 | `git_theme_30d` | `2026-12-27` |
-| `git:ai-meeting-assistant:7d` | ai-meeting-assistant 近 7d 工程演进主题 | `git_theme_7d` | `2026-12-27` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

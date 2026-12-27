@@ -11,7 +11,7 @@ domain: "backend-distributed"
 tags: ["engineering-pattern", "high", "backend-distributed"]
 status: "active"
 confidence: "high"
-sources_count: 7
+sources_count: 4
 source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
@@ -32,20 +32,15 @@ provenance:
     title: "websocket还不会？不行，我必须教一教你！"
     date: "2023-11-19"
     kind: "aster_post"
-  - source_id: "git:personal-blog-aster:30d"
-    title: "personal-blog-aster 近 30d 工程演进主题"
-    date: "2026-12-22"
-    kind: "git_theme_30d"
-  - source_id: "git:ai-meeting-assistant:7d"
-    title: "ai-meeting-assistant 近 7d 工程演进主题"
-    date: "2026-12-27"
-    kind: "git_theme_7d"
 links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]", "[[concept/pulsar-and-event-streaming|Apache Pulsar、BookKeeper 与高性能消息队列]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # WebSocket 多节点路由治理与 topicVersion 断线补偿模式
 
-> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`高并发后端与分布式基础` ｜ **来源证据**：7 份
+> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`高并发后端与分布式基础` ｜ **来源证据**：4 份
 
 ## 问题场景
 
@@ -83,6 +78,8 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 | `git-cluster:websocket-and-high-concurrency` | 高频工程主题：WebSocket 实时网关性能优化与断线补偿 | `git_theme_cluster` | `2026-12-21` |
 | `aster:juejin-7610328473442254848` | 【WebSocket】消息丢失的补偿/补发机制 | `aster_post` | `2026-02-25` |
 | `aster:juejin-7302781262320844835` | websocket还不会？不行，我必须教一教你！ | `aster_post` | `2023-11-19` |
-| `git:personal-blog-aster:30d` | personal-blog-aster 近 30d 工程演进主题 | `git_theme_30d` | `2026-12-22` |
-| `git:ai-meeting-assistant:7d` | ai-meeting-assistant 近 7d 工程演进主题 | `git_theme_7d` | `2026-12-27` |
-| `git:ai-meeting-assistant:30d` | ai-meeting-assistant 近 30d 工程演进主题 | `git_theme_30d` | `2026-12-27` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

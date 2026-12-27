@@ -38,12 +38,23 @@ provenance:
     title: "多线程对分布式值进行自增+Redission的分布式锁源码解读"
     date: "2024-10-21"
     kind: "aster_post"
+  - source_id: "aster:juejin-7430692637516546083"
+    title: "JDK8 升到 21，语言新特性快速上手！"
+    date: "2024-10-28"
+    kind: "aster_post"
+  - source_id: "aster:websocket-gateway-overhaul"
+    title: "WebSocket 实时网关全链路性能优化与多节点治理实践"
+    date: "2026-12-04"
+    kind: "aster_post"
 links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]", "[[concept/pulsar-and-event-streaming|Apache Pulsar、BookKeeper 与高性能消息队列]]", "[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Modern Java (JDK 21)、虚拟线程与分代 ZGC
 
-> **领域**：`高并发后端与分布式基础` ｜ **信任等级**：`high` ｜ **支撑来源**：8 份 ｜ **最近活跃**：`2026-12-07`
+> **领域**：`高并发后端与分布式基础` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：8 份 ｜ **最近活跃**：`2026-12-07`
 
 ## 核心定义与边界
 
@@ -58,16 +69,16 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 - ZGC简介
 - 传统GC的痛点
 - ZGC的核心优势
-- 一、GC流程
+- GC流程
 - 分代ZGC
-- 一、分代ZGC不再使用多重映射
+- 分代ZGC不再使用多重映射
 
 ## 实践边界与关键取舍
 
 - 每当创建一个平台线程时，操作系统都必须在堆栈中分配大量内存来存储线程的上下文、原生调用堆栈和 Java 调用堆栈。
 - 当 G 执行阻塞操作时，G-M-P 为了防止阻塞 M，影响 LRQ 中其他 G 的执行，会调度空闲 M 来执行阻塞 M LRQ 中的其他 G
 - ZGC 相比 G1 的核心优化之一就是实现了完全并发的对象转移（Concurrent Relocation） ，从而彻底消除了 G1 在转移阶段必须 STW（Stop-The-World）的瓶颈。
-- 转移是否并发 ❌ 必须 STW（并行但非并发） ✅ 完全并发（无 STW）
+- 在保持染色指针机制的前提下扩展了地址空间
 - 快速路径检查在应用程序使用引用对象之前是否必须执行额外的 GC 工作。
 - 为了找到所有从旧代到年轻代的对象指针，垃圾回收器必须定位并访问卡表中脏字节所对应的地址范围内的所有对象字段。
 
@@ -85,6 +96,7 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 ## 双向关联网络
 
 ### 相邻概念节点
+
 - [[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]
 - [[concept/pulsar-and-event-streaming|Apache Pulsar、BookKeeper 与高性能消息队列]]
 - [[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]
@@ -101,3 +113,8 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 | `aster:juejin-7427044452018454563` | 多线程对分布式值进行自增+Redission的分布式锁源码解读 | `aster_post` | `2024-10-21` |
 | `aster:juejin-7430692637516546083` | JDK8 升到 21，语言新特性快速上手！ | `aster_post` | `2024-10-28` |
 | `aster:websocket-gateway-overhaul` | WebSocket 实时网关全链路性能优化与多节点治理实践 | `aster_post` | `2026-12-04` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

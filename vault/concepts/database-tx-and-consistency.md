@@ -39,11 +39,14 @@ provenance:
     date: "2025-09-22"
     kind: "aster_post"
 links: ["[[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索一致性]]", "[[concept/openfga-and-rebac-auth|ReBAC 关系权限模型与 OpenFGA 实战]]", "[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]", "[[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]", "[[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]", "[[decision/adr-openfga-rebac-over-opa|ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎]]", "[[decision/adr-anti-bypass-high-fidelity-qa|ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 数据库事务、存储引擎与跨视图一致性
 
-> **领域**：`高并发后端与分布式基础` ｜ **信任等级**：`high` ｜ **支撑来源**：6 份 ｜ **最近活跃**：`2026-12-04`
+> **领域**：`高并发后端与分布式基础` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：6 份 ｜ **最近活跃**：`2026-12-04`
 
 ## 核心定义与边界
 
@@ -83,14 +86,17 @@ links: ["[[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索�
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]
 - [[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-openfga-rebac-over-opa|ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎]]
 - [[decision/adr-anti-bypass-high-fidelity-qa|ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则]]
 
 ### 相邻概念节点
+
 - [[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索一致性]]
 - [[concept/openfga-and-rebac-auth|ReBAC 关系权限模型与 OpenFGA 实战]]
 - [[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]
@@ -105,3 +111,8 @@ links: ["[[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索�
 | `exp:qa-experiences:EXP-GEN-005` | 写操作落库后必须跨视图核对列表投影与侧栏聚合计数 | `experience_entry` | `2026-12-03` |
 | `aster:juejin-7441415177906634778` | 【MongoDB实现与优化技巧】如何使用正确的“姿势”开发MongoDB应用 | `aster_post` | `2024-11-26` |
 | `aster:juejin-7551679871972130879` | 【LexoRank】一种解决用户拖拉拽的排序方式 | `aster_post` | `2025-09-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

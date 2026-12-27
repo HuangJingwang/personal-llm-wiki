@@ -38,9 +38,20 @@ provenance:
     title: "权限系统探索-为什么我不推荐用OPA实现权限系统"
     date: "2024-12-28"
     kind: "aster_post"
+  - source_id: "aster:juejin-7469954995217088562"
+    title: "权限系统探索-快速部署OpenFGA"
+    date: "2025-02-12"
+    kind: "aster_post"
+  - source_id: "aster:juejin-7483158015191662626"
+    title: "权限系统探索-OpenFGA的CLI和模块化模型使用"
+    date: "2025-03-19"
+    kind: "aster_post"
 links: ["[[concept/openfga-and-rebac-auth|ReBAC 关系权限模型与 OpenFGA 实战]]", "[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎
 
 > **决策状态**：`Accepted` ｜ **领域**：`权限模型与安全防线` ｜ **依据来源**：8 份
@@ -84,3 +95,8 @@ links: ["[[concept/openfga-and-rebac-auth|ReBAC 关系权限模型与 OpenFGA �
 | `aster:juejin-7453005040572432411` | 权限系统探索-为什么我不推荐用OPA实现权限系统 | `aster_post` | `2024-12-28` |
 | `aster:juejin-7469954995217088562` | 权限系统探索-快速部署OpenFGA | `aster_post` | `2025-02-12` |
 | `aster:juejin-7483158015191662626` | 权限系统探索-OpenFGA的CLI和模块化模型使用 | `aster_post` | `2025-03-19` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

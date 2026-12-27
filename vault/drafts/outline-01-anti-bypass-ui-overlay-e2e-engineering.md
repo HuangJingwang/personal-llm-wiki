@@ -1,9 +1,9 @@
 ---
 okf_version: "0.2"
 type: "Draft"
-id: "draft/outline-03-anti-bypass-ui-overlay-e2e-engineering"
-slug: "outline-03-anti-bypass-ui-overlay-e2e-engineering"
-title: "写作大纲 #3：复杂工作台自动化测试为什么总漏 Bug？浮层治理与 Anti-Bypass 实战"
+id: "draft/outline-01-anti-bypass-ui-overlay-e2e-engineering"
+slug: "outline-01-anti-bypass-ui-overlay-e2e-engineering"
+title: "写作大纲 #1：复杂工作台自动化测试为什么总漏 Bug？浮层治理与 Anti-Bypass 实战"
 description: "测试脚本一遇环境抖动或弹窗难定位，最容易滑向“调接口造完状态跳过 UI”“忽略页面红字”“用全局选择器蒙混过关”，最终制造出全绿却毫无防护力的虚假覆盖。"
 domain: "testing-qa"
 tags: ["博客大纲", "practical-tech-writing", "testing-qa", "空白高优选题"]
@@ -37,10 +37,21 @@ provenance:
     title: "下拉选择框选中后必须断言浮层自动收起且未遮挡底部按钮"
     date: "2026-12-03"
     kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-GEN-003"
+    title: "点击右键菜单项打开新弹窗后原右键菜单必须自动关闭"
+    date: "2026-12-03"
+    kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-GEN-006"
+    title: "新建数据后 ES 关键词检索未命中时禁止默默换接口绕过"
+    date: "2026-12-03"
+    kind: "experience_entry"
 links: ["[[draft/blog-topic-pool|个人博客高复利选题池]]", "[[concept/ui-overlay-and-layout]]", "[[concept/e2e-and-contract-testing]]", "[[pattern/ui-overlay-isolation-and-anti-occlusion]]", "[[pattern/anti-bypass-high-fidelity-testing]]"]
+managed_by: "auto"
+locked: false
 ---
 
-# 写作大纲 #3：复杂工作台自动化测试为什么总漏 Bug？浮层治理与 Anti-Bypass 实战
+<!-- WIKI:AUTO:START -->
+# 写作大纲 #1：复杂工作台自动化测试为什么总漏 Bug？浮层治理与 Anti-Bypass 实战
 
 > **选题定位**：`空白高优选题` ｜ **机会分**：`85.0` ｜ **推荐结构**：`业务实战 / 方案选型` ｜ **文风基线**：`practical-tech-writing`（问题驱动 · 直接陈述 · 证据与边界先行）
 
@@ -60,17 +71,25 @@ links: ["[[draft/blog-topic-pool|个人博客高复利选题池]]", "[[concept/u
 
 测试脚本一遇环境抖动或弹窗难定位，最容易滑向“调接口造完状态跳过 UI”“忽略页面红字”“用全局选择器蒙混过关”，最终制造出全绿却毫无防护力的虚假覆盖。
 
+### 与已发布 Aster 文章的分工（防重复）
+
+- 已发布：`2026-12-27` 《Agentic Self-Heal Harness》——本篇只衔接结论，不重复基础铺垫。
+- 已发布：`2026-11-23` 《Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测》——本篇只衔接结论，不重复基础铺垫。
+
 ## 分章节论证骨架
 
 ### 1. 三个高频隐蔽前端坑：底层同名组件误点、二级弹窗遮挡与 (0,0) 孤儿浮层
+
 - **核心推进**：通过三类真实 UI 故障现象，解释为什么 `isVisible()` 为真不代表用户能点到。
 - **素材与真实性核查**：使用通用组件结构（如 Modal + Dropdown + ContextMenu）做脱敏复现说明。
 
 ### 2. 技术解法：作用域选择器、elementFromPoint 命中校验与菜单状态隔离
+
 - **核心推进**：给出可复用的前端架构修正（受控服务替代共享子菜单实例）与 E2E 断言封装思路。
 - **素材与真实性核查**：明确坐标命中校验对固定视口的依赖边界。
 
 ### 3. 流程防线：Anti-Bypass 原则与测试数据契约
+
 - **核心推进**：拆解为什么禁止跳过页面红字/空配置、禁止 ES 未命中静默换接口、禁止 API 直调替 UI 保存，以及统一数据保留/清理契约的价值。
 - **素材与真实性核查**：讨论高保真 E2E 维护成本与分层测试（契约单测 + UI 闭环）的平衡点。
 
@@ -106,3 +125,8 @@ links: ["[[draft/blog-topic-pool|个人博客高复利选题池]]", "[[concept/u
 | `exp:qa-experiences:EXP-GEN-002` | 下拉选择框选中后必须断言浮层自动收起且未遮挡底部按钮 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-GEN-003` | 点击右键菜单项打开新弹窗后原右键菜单必须自动关闭 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-GEN-006` | 新建数据后 ES 关键词检索未命中时禁止默默换接口绕过 | `experience_entry` | `2026-12-03` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

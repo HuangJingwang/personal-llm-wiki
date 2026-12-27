@@ -11,7 +11,7 @@ domain: "ai-agent"
 tags: ["engineering-pattern", "high", "ai-agent"]
 status: "active"
 confidence: "high"
-sources_count: 4
+sources_count: 5
 source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
@@ -22,8 +22,12 @@ provenance:
     kind: "aster_post"
   - source_id: "git-cluster:voice-agent-and-realtime-pipeline"
     title: "高频工程主题：Voice Agent 实时语音链路与模型演进"
-    date: "2026-12-18"
+    date: "2026-12-27"
     kind: "git_theme_cluster"
+  - source_id: "aster:mina-agent-architecture"
+    title: "Mina Agent 架构设计 · 从多路输入流到可控输出流"
+    date: "2026-12-14"
+    kind: "aster_post"
   - source_id: "aster:voice-agent-practice-02-realtime-pipeline"
     title: "Voice Agent 实践与落地（二）：从唤醒到多轮对话，拆解实时语音链路"
     date: "2026-11-14"
@@ -33,11 +37,14 @@ provenance:
     date: "2026-11-22"
     kind: "aster_post"
 links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]", "[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音视频 Pipeline]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 前后台分离与异步记忆编排模式
 
-> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：4 份
+> **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：5 份
 
 ## 问题场景
 
@@ -73,6 +80,12 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 | 来源 ID | 标题 | 类型 | 日期 |
 |---|---|---|---|
 | `aster:voice-agent-practice-03-background-memory` | Voice Agent 实践与落地（三）：前后台分离与记忆管理 | `aster_post` | `2026-11-15` |
-| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-18` |
+| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-27` |
+| `aster:mina-agent-architecture` | Mina Agent 架构设计 · 从多路输入流到可控输出流 | `aster_post` | `2026-12-14` |
 | `aster:voice-agent-practice-02-realtime-pipeline` | Voice Agent 实践与落地（二）：从唤醒到多轮对话，拆解实时语音链路 | `aster_post` | `2026-11-14` |
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

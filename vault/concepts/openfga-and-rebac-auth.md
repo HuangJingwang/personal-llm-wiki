@@ -38,12 +38,23 @@ provenance:
     title: "权限系统探索-为什么我不推荐用OPA实现权限系统"
     date: "2024-12-28"
     kind: "aster_post"
+  - source_id: "aster:juejin-7469954995217088562"
+    title: "权限系统探索-快速部署OpenFGA"
+    date: "2025-02-12"
+    kind: "aster_post"
+  - source_id: "aster:juejin-7483158015191662626"
+    title: "权限系统探索-OpenFGA的CLI和模块化模型使用"
+    date: "2025-03-19"
+    kind: "aster_post"
 links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[concept/security-and-sanitization|研发安全边界与敏感信息脱敏治理]]", "[[decision/adr-openfga-rebac-over-opa|ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ReBAC 关系权限模型与 OpenFGA 实战
 
-> **领域**：`权限模型与安全防线` ｜ **信任等级**：`high` ｜ **支撑来源**：8 份 ｜ **最近活跃**：`2025-04-15`
+> **领域**：`权限模型与安全防线` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：8 份 ｜ **最近活跃**：`2025-04-15`
 
 ## 核心定义与边界
 
@@ -55,7 +66,7 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 - 什么是ReBAC
 - OpenFGA
 - 什么是OpenFGA
-- 一、推导模型
+- 推导模型
 - 文件夹模型
 - 文档模型
 - 问题描述
@@ -85,9 +96,11 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 ## 双向关联网络
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-openfga-rebac-over-opa|ADR：复杂协作权限采用 OpenFGA (ReBAC) 而非纯 OPA 策略引擎]]
 
 ### 相邻概念节点
+
 - [[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]
 - [[concept/security-and-sanitization|研发安全边界与敏感信息脱敏治理]]
 
@@ -103,3 +116,8 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 | `aster:juejin-7453005040572432411` | 权限系统探索-为什么我不推荐用OPA实现权限系统 | `aster_post` | `2024-12-28` |
 | `aster:juejin-7469954995217088562` | 权限系统探索-快速部署OpenFGA | `aster_post` | `2025-02-12` |
 | `aster:juejin-7483158015191662626` | 权限系统探索-OpenFGA的CLI和模块化模型使用 | `aster_post` | `2025-03-19` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

@@ -38,12 +38,31 @@ provenance:
     title: "紧凑卡片底栏文字防重叠与弹窗内下拉防容器裁切"
     date: "2026-12-03"
     kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-AUTO-002"
+    title: "自动化编辑器测试须处理 fieldset:disabled、CDK 浮层不滚动与任务抽屉更多菜单选择器"
+    date: "2026-12-03"
+    kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-GEN-003"
+    title: "点击右键菜单项打开新弹窗后原右键菜单必须自动关闭"
+    date: "2026-12-03"
+    kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-GEN-001"
+    title: "浮层内与底层主页面存在同名组件时必须限定浮层作用域"
+    date: "2026-12-03"
+    kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-AUTO-001"
+    title: "Webhook 规则必须强断言环境 webhookUrl 非空并走通 UI 签发、重读、轮换与真投递"
+    date: "2026-12-03"
+    kind: "experience_entry"
 links: ["[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]", "[[pattern/ui-overlay-isolation-and-anti-occlusion|浮层作用域隔离、防遮挡与孤儿菜单治理模式]]", "[[decision/adr-anti-bypass-high-fidelity-qa|ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 前端浮层生命周期、作用域隔离与防遮挡治理
 
-> **领域**：`前端交互与浮层治理` ｜ **信任等级**：`high` ｜ **支撑来源**：10 份 ｜ **最近活跃**：`2026-12-04`
+> **领域**：`前端交互与浮层治理` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：10 份 ｜ **最近活跃**：`2026-12-04`
 
 ## 核心定义与边界
 
@@ -72,12 +91,15 @@ links: ["[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/ui-overlay-isolation-and-anti-occlusion|浮层作用域隔离、防遮挡与孤儿菜单治理模式]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-anti-bypass-high-fidelity-qa|ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则]]
 
 ### 相邻概念节点
+
 - [[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]
 
 ## 来源溯源 (Provenance)
@@ -94,3 +116,8 @@ links: ["[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 
 | `exp:qa-experiences:EXP-GEN-003` | 点击右键菜单项打开新弹窗后原右键菜单必须自动关闭 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-GEN-001` | 浮层内与底层主页面存在同名组件时必须限定浮层作用域 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-AUTO-001` | Webhook 规则必须强断言环境 webhookUrl 非空并走通 UI 签发、重读、轮换与真投递 | `experience_entry` | `2026-12-03` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

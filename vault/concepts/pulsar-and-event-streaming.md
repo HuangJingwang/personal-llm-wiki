@@ -35,11 +35,14 @@ provenance:
     date: "2026-12-04"
     kind: "aster_post"
 links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]", "[[concept/jvm-concurrency-and-zgc|Modern Java (JDK 21)、虚拟线程与分代 ZGC]]", "[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[pattern/websocket-resync-and-multinode-governance|WebSocket 多节点路由治理与 topicVersion 断线补偿模式]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Apache Pulsar、BookKeeper 与高性能消息队列
 
-> **领域**：`高并发后端与分布式基础` ｜ **信任等级**：`high` ｜ **支撑来源**：5 份 ｜ **最近活跃**：`2026-12-07`
+> **领域**：`高并发后端与分布式基础` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：5 份 ｜ **最近活跃**：`2026-12-07`
 
 ## 核心定义与边界
 
@@ -78,9 +81,11 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/websocket-resync-and-multinode-governance|WebSocket 多节点路由治理与 topicVersion 断线补偿模式]]
 
 ### 相邻概念节点
+
 - [[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]
 - [[concept/jvm-concurrency-and-zgc|Modern Java (JDK 21)、虚拟线程与分代 ZGC]]
 - [[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]
@@ -94,3 +99,8 @@ links: ["[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息
 | `aster:juejin-7586208617604448290` | 【BookKeeper】pulsar的存储实现原理 | `aster_post` | `2025-12-22` |
 | `aster:juejin-7428851813304795171` | 一文搞定EventBus（含示例及源码解析） | `aster_post` | `2024-10-24` |
 | `aster:websocket-gateway-overhaul` | WebSocket 实时网关全链路性能优化与多节点治理实践 | `aster_post` | `2026-12-04` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

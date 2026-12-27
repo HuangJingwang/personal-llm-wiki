@@ -20,7 +20,7 @@ provenance:
     kind: "aster_post"
   - source_id: "git-cluster:voice-agent-and-realtime-pipeline"
     title: "高频工程主题：Voice Agent 实时语音链路与模型演进"
-    date: "2026-12-18"
+    date: "2026-12-27"
     kind: "git_theme_cluster"
   - source_id: "aster:voice-ai-and-voice-agents-primer-zh"
     title: "Voice AI 与 Voice Agent：图解入门指南（译）"
@@ -30,6 +30,10 @@ provenance:
     title: "Mina Agent 架构设计 · 从多路输入流到可控输出流"
     date: "2026-12-14"
     kind: "aster_post"
+  - source_id: "aster:mina-meeting-video"
+    title: "用 Codex 做了一段 Mina 演示视频"
+    date: "2026-11-12"
+    kind: "aster_post"
   - source_id: "aster:voice-agent-practice-01-model-integration"
     title: "Voice Agent 实践与落地（一）——模型接入"
     date: "2026-10-19"
@@ -38,12 +42,35 @@ provenance:
     title: "Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测"
     date: "2026-11-23"
     kind: "aster_post"
+  - source_id: "aster:video-collector-architecture"
+    title: "AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？"
+    date: "2026-12-22"
+    kind: "aster_post"
+  - source_id: "aster:voice-agent-practice-03-background-memory"
+    title: "Voice Agent 实践与落地（三）：前后台分离与记忆管理"
+    date: "2026-11-15"
+    kind: "aster_post"
+  - source_id: "aster:voice-model-comparison-202610"
+    title: "2026 年 10 月 Voice 模型对比"
+    date: "2026-11-01"
+    kind: "aster_post"
+  - source_id: "aster:voice-model-comparison-20261129"
+    title: "2026 年 11 月 Voice 模型对比（11.16—11.29）"
+    date: "2026-11-29"
+    kind: "aster_post"
+  - source_id: "aster:voice-agent-practice-04-write-once"
+    title: "Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？"
+    date: "2026-11-22"
+    kind: "aster_post"
 links: ["[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音视频 Pipeline]]", "[[concept/llm-evaluation-and-replayer|LLM & Voice Agent 自动化评测体系]]", "[[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]", "[[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]", "[[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]", "[[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]", "[[pattern/event-driven-multimodal-screen-sampling|事件驱动的多模态共享屏幕采集与防抖抽帧模式]]", "[[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]", "[[decision/adr-event-driven-screen-capture|ADR：共享屏幕多模态理解采用事件驱动抽帧而非固定频率截屏]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Voice Agent 与实时语音架构
 
-> **领域**：`AI Agent 与多模态系统` ｜ **信任等级**：`high` ｜ **支撑来源**：16 份 ｜ **最近活跃**：`2026-12-27`
+> **领域**：`AI Agent 与多模态系统` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：16 份 ｜ **最近活跃**：`2026-12-27`
 
 ## 核心定义与边界
 
@@ -55,12 +82,12 @@ links: ["[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音�
 - 唤醒时，首句往往已经开始了
 - 会话准备：让后续输入有明确的归属
 - 音频输入：边说边传，避免在队列里等
-- 代表性演进记录（仅脱敏主题）
 - 2026 年的对话式 Voice AI
 - Voice AI 涉及的远不止“语音”
-- 关于本指南
 - 跟上模型发布的节奏
-- 核心场景与首期边界
+- 对话式 AI 的基本循环
+- 01 核心场景与首期边界
+- 02 会议的输入流与输出流
 
 ## 实践边界与关键取舍
 
@@ -78,22 +105,25 @@ links: ["[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音�
 - `2026-12-01` **Voice AI 与 Voice Agent：图解入门指南（译）** (`aster_post`) — 译自 Pipecat 社区的 Voice AI 图解指南，完整介绍模型选型、音频与网络、轮次检测、打断、工具调用、评测和部署，保留全部 26 张原图。
 - `2026-12-13` **2026 年 12 月 Voice 模型对比（11.30—12.13）** (`aster_post`) — 对比 49 个 Voice 模型条目：Gemini 4 Live 的延迟与成本、全双工自测，以及 AA 和 Cekura 评分口径调整。
 - `2026-12-14` **Mina Agent 架构设计 · 从多路输入流到可控输出流** (`aster_post`) — 会上有人临时改了交付日期，字幕、总结和任务卡该怎么跟着变？这份设计讨论 Mina 如何追溯发言、更新提案，并在人工确认后写入业务系统。
-- `2026-12-18` **高频工程主题：Voice Agent 实时语音链路与模型演进** (`git_theme_cluster`) — 近 30 天高频工程主题「Voice Agent 实时语音链路与模型演进」，累计 30 次有效提交（近 7 天 0 次）。
 - `2026-12-22` **AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？** (`aster_post`) — “这行延迟涨了。”话还没说完，报表就翻过去了。Mina 怎么找回刚才那一页，又怎么分清我是在画圈，还是改了圈里的数字？
-- `2026-12-22` **personal-blog-aster 近 30d 工程演进主题** (`git_theme_30d`) — personal-blog-aster 近 30d 共聚合 15 条工程主题提交，覆盖 5 个技术方向。
+- `2026-12-27` **2026 年 12 月 Voice 模型对比（12.14—12.27）** (`aster_post`) — 对比 57 个 Voice 模型条目与 Cekura 真实通话基准：Gemini Live Duplex 1、GPT-Live-1.2、Muse、Inkling、Fish Audio Realtime1-Mini 与长停
+- `2026-12-27` **高频工程主题：Voice Agent 实时语音链路与模型演进** (`git_theme_cluster`) — 近 30 天高频工程主题「Voice Agent 实时语音链路与模型演进」，累计 34 次有效提交（近 7 天 9 次）。
 
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]
 - [[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]
 - [[pattern/event-driven-multimodal-screen-sampling|事件驱动的多模态共享屏幕采集与防抖抽帧模式]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]
 - [[decision/adr-event-driven-screen-capture|ADR：共享屏幕多模态理解采用事件驱动抽帧而非固定频率截屏]]
 
 ### 相邻概念节点
+
 - [[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音视频 Pipeline]]
 - [[concept/llm-evaluation-and-replayer|LLM & Voice Agent 自动化评测体系]]
 - [[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]
@@ -104,14 +134,19 @@ links: ["[[concept/pipecat-and-realtime-pipeline|Pipecat、LiveKit 与实时音�
 | 来源 ID | 标题 | 类型 | 日期 |
 |---|---|---|---|
 | `aster:voice-agent-practice-02-realtime-pipeline` | Voice Agent 实践与落地（二）：从唤醒到多轮对话，拆解实时语音链路 | `aster_post` | `2026-11-14` |
-| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-18` |
+| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-27` |
 | `aster:voice-ai-and-voice-agents-primer-zh` | Voice AI 与 Voice Agent：图解入门指南（译） | `aster_post` | `2026-12-01` |
 | `aster:mina-agent-architecture` | Mina Agent 架构设计 · 从多路输入流到可控输出流 | `aster_post` | `2026-12-14` |
+| `aster:mina-meeting-video` | 用 Codex 做了一段 Mina 演示视频 | `aster_post` | `2026-11-12` |
 | `aster:voice-agent-practice-01-model-integration` | Voice Agent 实践与落地（一）——模型接入 | `aster_post` | `2026-10-19` |
 | `aster:voice-agent-practice-04-testing-and-evaluation` | Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测 | `aster_post` | `2026-11-23` |
 | `aster:video-collector-architecture` | AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？ | `aster_post` | `2026-12-22` |
 | `aster:voice-agent-practice-03-background-memory` | Voice Agent 实践与落地（三）：前后台分离与记忆管理 | `aster_post` | `2026-11-15` |
-| `aster:mina-meeting-video` | 用 Codex 做了一段 Mina 演示视频 | `aster_post` | `2026-11-12` |
 | `aster:voice-model-comparison-202610` | 2026 年 10 月 Voice 模型对比 | `aster_post` | `2026-11-01` |
 | `aster:voice-model-comparison-20261129` | 2026 年 11 月 Voice 模型对比（11.16—11.29） | `aster_post` | `2026-11-29` |
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

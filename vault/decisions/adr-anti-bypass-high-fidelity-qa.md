@@ -38,9 +38,20 @@ provenance:
     title: "禁止把页面阻塞红字或接口关键配置为空默认归因于本地环境而跳过校验"
     date: "2026-12-03"
     kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-GEN-008"
+    title: "核心写流程必须在 UI 端走完保存与二次弹窗闭环，禁止用 API 直调替代 UI 保存"
+    date: "2026-12-03"
+    kind: "experience_entry"
+  - source_id: "exp:qa-experiences:EXP-TPL-002"
+    title: "任务快照必须核验子任务完整保留且富文本描述无转义污染"
+    date: "2026-12-03"
+    kind: "experience_entry"
 links: ["[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]", "[[concept/ui-overlay-and-layout|前端浮层生命周期、作用域隔离与防遮挡治理]]", "[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[pattern/anti-bypass-high-fidelity-testing|Anti-Bypass 防绕过与高保真端到端验证模式]]", "[[pattern/ui-overlay-isolation-and-anti-occlusion|浮层作用域隔离、防遮挡与孤儿菜单治理模式]]", "[[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ADR：自动化验收坚持 UI 真实闭环与 Anti-Bypass 零妥协原则
 
 > **决策状态**：`Accepted` ｜ **领域**：`自动化测试、Evals 与质量门禁` ｜ **依据来源**：8 份
@@ -86,3 +97,8 @@ links: ["[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 
 | `exp:qa-experiences:EXP-GEN-007` | 禁止把页面阻塞红字或接口关键配置为空默认归因于本地环境而跳过校验 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-GEN-008` | 核心写流程必须在 UI 端走完保存与二次弹窗闭环，禁止用 API 直调替代 UI 保存 | `experience_entry` | `2026-12-03` |
 | `exp:qa-experiences:EXP-TPL-002` | 任务快照必须核验子任务完整保留且富文本描述无转义污染 | `experience_entry` | `2026-12-03` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

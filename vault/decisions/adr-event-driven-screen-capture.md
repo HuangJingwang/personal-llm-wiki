@@ -14,17 +14,20 @@ source_latest_at: "2026-12-27"
 updated_at: "2026-12-27"
 last_verified: "2026-12-27"
 provenance:
-  - source_id: "git-cluster:multimodal-vision-and-screen-capture"
-    title: "高频工程主题：多模态共享屏幕视觉采集、防抖与代表性配图选配"
-    date: "2026-12-22"
-    kind: "git_theme_cluster"
   - source_id: "aster:video-collector-architecture"
     title: "AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？"
     date: "2026-12-22"
     kind: "aster_post"
+  - source_id: "git-cluster:multimodal-vision-and-screen-capture"
+    title: "高频工程主题：多模态共享屏幕视觉采集、防抖与代表性配图选配"
+    date: "2026-12-22"
+    kind: "git_theme_cluster"
 links: ["[[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]", "[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[pattern/event-driven-multimodal-screen-sampling|事件驱动的多模态共享屏幕采集与防抖抽帧模式]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ADR：共享屏幕多模态理解采用事件驱动抽帧而非固定频率截屏
 
 > **决策状态**：`Accepted` ｜ **领域**：`AI Agent 与多模态系统` ｜ **依据来源**：2 份
@@ -59,5 +62,10 @@ links: ["[[concept/multimodal-video-capture|多模态共享屏幕视频采集与
 
 | 来源 ID | 标题 | 类型 | 日期 |
 |---|---|---|---|
-| `git-cluster:multimodal-vision-and-screen-capture` | 高频工程主题：多模态共享屏幕视觉采集、防抖与代表性配图选配 | `git_theme_cluster` | `2026-12-22` |
 | `aster:video-collector-architecture` | AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？ | `aster_post` | `2026-12-22` |
+| `git-cluster:multimodal-vision-and-screen-capture` | 高频工程主题：多模态共享屏幕视觉采集、防抖与代表性配图选配 | `git_theme_cluster` | `2026-12-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

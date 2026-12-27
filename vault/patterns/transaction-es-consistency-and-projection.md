@@ -33,8 +33,11 @@ provenance:
     date: "2026-12-03"
     kind: "experience_entry"
 links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索一致性]]", "[[concept/e2e-and-contract-testing|桌面/Web E2E、契约测试与 k6 性能门禁]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 事务内禁用 ES 读后写与跨视图投影一致校验
 
 > **卡片类型**：`反模式防线 (Anti-Pattern)` ｜ **风险等级**：`critical` ｜ **领域**：`高并发后端与分布式基础` ｜ **来源证据**：4 份
@@ -67,14 +70,17 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 ## 一线脱敏经验佐证
 
 ### 事务内先查后改同表必须统一绑定 .dsl(getDsl()) 与 .useEs(false)，防止 ES 延迟漏查与自死锁
+
 - **漏检/踩坑特征**：同一 Command 事务内先用 CreateWorkItemCmd 插入默认视图，随后 ViewManageRepositoryImpl.findByWorkItemId 走 ES 漏查导致视图重复；补完 useEs(false) 后 save() 未绑定 getDsl() 开了第二条 DB 连接与外层行锁自死锁
 - **必查防线**：同一数据库事务内执行的 Repository 读写方法（findByWorkItemId/findByNode/save/update/create/batchSave）必须全部显式绑定 .dsl(getDsl()) 且写后即读强制 .useEs(false)
 
 ### 写操作落库后必须跨视图核对列表投影与侧栏聚合计数
+
 - **漏检/踩坑特征**：仅断言写接口返回 200 或弹窗关闭，未对照检查列表投影字段（如 progress）与侧栏目录树任务数（allTrees metricValue）
 - **必查防线**：批量创建/套用数据后，同时回读详情接口、列表投影接口（如 <INTERNAL_API_ROUTE>）及目录树接口（<INTERNAL_API_ROUTE>），确认进度、状态与 metricValue 计数非 0 且一致
 
 ### 套用模板创建工作项后必须核验无重复默认视图标签
+
 - **漏检/踩坑特征**：仅断言套用弹窗关闭或工作项节点已创建，未查 <INTERNAL_API_ROUTE> 核对视图数量与去重
 - **必查防线**：套用空间/项目/工作项模板后调用 <INTERNAL_API_ROUTE>，断言不出现两套重复的「列表 / 看板 / 甘特图」，且模板自定义视图的 pin 与 config.groupBy 完整落库
 
@@ -92,3 +98,8 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 | `exp:qa-experiences:EXP-GEN-005` | 写操作落库后必须跨视图核对列表投影与侧栏聚合计数 | `experience_entry` | `2026-12-03` |
 | `aster:juejin-7435149625390989352` | 【MongoDb事务原理】我对比了 Mysql 的实现，你总该明白了吧！ | `aster_post` | `2024-11-09` |
 | `exp:qa-experiences:EXP-TPL-001` | 套用模板创建工作项后必须核验无重复默认视图标签 | `experience_entry` | `2026-12-03` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

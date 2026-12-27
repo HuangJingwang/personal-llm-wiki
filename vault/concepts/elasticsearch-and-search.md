@@ -27,11 +27,14 @@ provenance:
     date: "2026-12-03"
     kind: "experience_entry"
 links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]", "[[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]", "[[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]", "[[pattern/anti-bypass-high-fidelity-testing|Anti-Bypass 防绕过与高保真端到端验证模式]]", "[[decision/adr-okf-llm-wiki-over-pure-rag|ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Elasticsearch 倒排索引与检索一致性
 
-> **领域**：`高并发后端与分布式基础` ｜ **信任等级**：`high` ｜ **支撑来源**：3 份 ｜ **最近活跃**：`2026-12-04`
+> **领域**：`高并发后端与分布式基础` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：3 份 ｜ **最近活跃**：`2026-12-04`
 
 ## 核心定义与边界
 
@@ -62,13 +65,16 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/transaction-es-consistency-and-projection|事务内禁用 ES 读后写与跨视图投影一致校验]]
 - [[pattern/anti-bypass-high-fidelity-testing|Anti-Bypass 防绕过与高保真端到端验证模式]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-okf-llm-wiki-over-pure-rag|ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG]]
 
 ### 相邻概念节点
+
 - [[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]
 - [[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]
 
@@ -79,3 +85,8 @@ links: ["[[concept/database-tx-and-consistency|数据库事务、存储引擎与
 | `exp:qa-experiences:EXP-TEMP-20261203-03` | 事务内先查后改同表必须统一绑定 .dsl(getDsl()) 与 .useEs(false)，防止 ES 延迟漏查与自死锁 | `experience_entry` | `2026-12-03` |
 | `aster:juejin-7502839759855239183` | 【Elasticsearch】深入理解倒排索引！ | `aster_post` | `2025-05-12` |
 | `exp:qa-experiences:EXP-GEN-006` | 新建数据后 ES 关键词检索未命中时禁止默默换接口绕过 | `experience_entry` | `2026-12-03` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

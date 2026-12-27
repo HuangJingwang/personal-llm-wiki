@@ -1,28 +1,30 @@
 {
-  "generated_at": "2026-12-26T16:51:48Z",
+  "generated_at": "2026-12-27T07:04:56Z",
   "stats": {
-    "nodes": 31,
-    "edges": 76,
-    "communities": 6
+    "nodes": 35,
+    "edges": 78,
+    "communities": 7
   },
   "communities": [
     {
       "id": "ai-agent",
       "label": "AI Agent 与多模态系统",
-      "size": 12,
+      "size": 14,
       "members": [
         "concept/voice-agent",
         "concept/pipecat-and-realtime-pipeline",
-        "concept/multimodal-video-capture",
         "concept/llm-structured-output-grounding",
+        "concept/multimodal-video-capture",
         "concept/foreground-background-memory",
+        "concept/python",
+        "concept/openai",
         "decision/adr-foreground-background-voice-architecture",
         "decision/adr-deterministic-grounding-over-post-regex",
         "decision/adr-event-driven-screen-capture",
         "pattern/foreground-background-separation",
-        "pattern/llm-structured-output-resilience",
         "pattern/write-once-idempotent-tool-retry",
-        "pattern/event-driven-multimodal-screen-sampling"
+        "pattern/event-driven-multimodal-screen-sampling",
+        "pattern/llm-structured-output-resilience"
       ]
     },
     {
@@ -31,23 +33,12 @@
       "size": 7,
       "members": [
         "concept/jvm-concurrency-and-zgc",
-        "concept/websocket-high-concurrency",
         "concept/database-tx-and-consistency",
         "concept/pulsar-and-event-streaming",
+        "concept/websocket-high-concurrency",
         "concept/elasticsearch-and-search",
         "pattern/websocket-resync-and-multinode-governance",
         "pattern/transaction-es-consistency-and-projection"
-      ]
-    },
-    {
-      "id": "testing-qa",
-      "label": "自动化测试、Evals 与质量门禁",
-      "size": 4,
-      "members": [
-        "concept/e2e-and-contract-testing",
-        "concept/llm-evaluation-and-replayer",
-        "decision/adr-anti-bypass-high-fidelity-qa",
-        "pattern/anti-bypass-high-fidelity-testing"
       ]
     },
     {
@@ -62,6 +53,27 @@
       ]
     },
     {
+      "id": "testing-qa",
+      "label": "自动化测试、Evals 与质量门禁",
+      "size": 4,
+      "members": [
+        "concept/e2e-and-contract-testing",
+        "concept/llm-evaluation-and-replayer",
+        "decision/adr-anti-bypass-high-fidelity-qa",
+        "pattern/anti-bypass-high-fidelity-testing"
+      ]
+    },
+    {
+      "id": "knowledge-architecture",
+      "label": "知识架构与 OKF / RAG",
+      "size": 3,
+      "members": [
+        "concept/rag-and-okf-wiki",
+        "concept/knowledge-publishing-and-web",
+        "decision/adr-okf-llm-wiki-over-pure-rag"
+      ]
+    },
+    {
       "id": "frontend-ui",
       "label": "前端交互与浮层治理",
       "size": 2,
@@ -71,12 +83,11 @@
       ]
     },
     {
-      "id": "knowledge-architecture",
-      "label": "知识架构与 OKF / RAG",
-      "size": 2,
+      "id": "general-engineering",
+      "label": "通用工程实践",
+      "size": 1,
       "members": [
-        "concept/rag-and-okf-wiki",
-        "decision/adr-okf-llm-wiki-over-pure-rag"
+        "concept/leetcode"
       ]
     }
   ],
@@ -91,8 +102,9 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 16,
-      "degree": 9,
+      "degree": 11,
       "updated_at": "2026-12-27",
       "tags": [
         "Voice Agent",
@@ -111,7 +123,8 @@
       "community": "自动化测试、Evals 与质量门禁",
       "confidence": "high",
       "status": "active",
-      "sources_count": 13,
+      "managed_by": "auto",
+      "sources_count": 10,
       "degree": 10,
       "updated_at": "2026-12-27",
       "tags": [
@@ -132,8 +145,9 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 10,
-      "degree": 5,
+      "degree": 7,
       "updated_at": "2026-12-27",
       "tags": [
         "Pipecat",
@@ -152,6 +166,7 @@
       "community": "前端交互与浮层治理",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 10,
       "degree": 3,
       "updated_at": "2026-12-04",
@@ -172,8 +187,9 @@
       "community": "自动化测试、Evals 与质量门禁",
       "confidence": "high",
       "status": "active",
-      "sources_count": 9,
-      "degree": 7,
+      "managed_by": "auto",
+      "sources_count": 8,
+      "degree": 5,
       "updated_at": "2026-12-27",
       "tags": [
         "AI 评测",
@@ -192,6 +208,7 @@
       "community": "高并发后端与分布式基础",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 8,
       "degree": 3,
       "updated_at": "2026-12-07",
@@ -213,6 +230,7 @@
       "community": "权限模型与安全防线",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 8,
       "degree": 3,
       "updated_at": "2025-04-15",
@@ -221,47 +239,6 @@
         "ReBAC",
         "权限系统",
         "安全"
-      ]
-    },
-    {
-      "id": "concept/multimodal-video-capture",
-      "type": "concept",
-      "slug": "multimodal-video-capture",
-      "title": "多模态共享屏幕视频采集与视觉理解",
-      "description": "面向 AI 会议助手的共享屏幕采集策略：告别死板定时截图，结合帧变化检测、滚动稳定检测（scroll settle）、字幕遮罩与关键帧配图选配。",
-      "domain": "ai-agent",
-      "community": "AI Agent 与多模态系统",
-      "confidence": "high",
-      "status": "active",
-      "sources_count": 7,
-      "degree": 7,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "多模态",
-        "视频采集",
-        "共享屏幕",
-        "RTC",
-        "Vision"
-      ]
-    },
-    {
-      "id": "concept/websocket-high-concurrency",
-      "type": "concept",
-      "slug": "websocket-high-concurrency",
-      "title": "WebSocket 高并发网关与消息可靠投递",
-      "description": "大规模 WebSocket 实时网关的全链路性能优化、多节点路由治理、topicVersion 断线补偿/补发机制与无线程阻塞队列设计。",
-      "domain": "backend-distributed",
-      "community": "高并发后端与分布式基础",
-      "confidence": "high",
-      "status": "active",
-      "sources_count": 7,
-      "degree": 8,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "WebSocket",
-        "高并发",
-        "实时网关",
-        "性能优化"
       ]
     },
     {
@@ -274,6 +251,7 @@
       "community": "高并发后端与分布式基础",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 6,
       "degree": 9,
       "updated_at": "2026-12-04",
@@ -286,26 +264,6 @@
       ]
     },
     {
-      "id": "concept/llm-structured-output-grounding",
-      "type": "concept",
-      "slug": "llm-structured-output-grounding",
-      "title": "LLM 结构化输出容错与确定性 Grounding",
-      "description": "大模型结构化输出在生产环境的稳定性治理：strict json_schema 降级回退、截断拆分、条目级裁剪、移除脆弱后置正则裁判并建立可溯源 Grounding。",
-      "domain": "ai-agent",
-      "community": "AI Agent 与多模态系统",
-      "confidence": "high",
-      "status": "active",
-      "sources_count": 5,
-      "degree": 7,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "LLM",
-        "结构化输出",
-        "Grounding",
-        "容错设计"
-      ]
-    },
-    {
       "id": "concept/rag-and-okf-wiki",
       "type": "concept",
       "slug": "rag-and-okf-wiki",
@@ -315,8 +273,9 @@
       "community": "知识架构与 OKF / RAG",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 5,
-      "degree": 5,
+      "degree": 7,
       "updated_at": "2026-12-26",
       "tags": [
         "OKF",
@@ -337,6 +296,7 @@
       "community": "高并发后端与分布式基础",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 5,
       "degree": 4,
       "updated_at": "2026-12-07",
@@ -345,6 +305,27 @@
         "BookKeeper",
         "Disruptor",
         "消息队列"
+      ]
+    },
+    {
+      "id": "concept/websocket-high-concurrency",
+      "type": "concept",
+      "slug": "websocket-high-concurrency",
+      "title": "WebSocket 高并发网关与消息可靠投递",
+      "description": "大规模 WebSocket 实时网关的全链路性能优化、多节点路由治理、topicVersion 断线补偿/补发机制与无线程阻塞队列设计。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 4,
+      "degree": 5,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "WebSocket",
+        "高并发",
+        "实时网关",
+        "性能优化"
       ]
     },
     {
@@ -357,7 +338,8 @@
       "community": "权限模型与安全防线",
       "confidence": "high",
       "status": "active",
-      "sources_count": 3,
+      "managed_by": "auto",
+      "sources_count": 4,
       "degree": 5,
       "updated_at": "2026-12-16",
       "tags": [
@@ -365,6 +347,49 @@
         "脱敏",
         "Webhook",
         "隐私边界"
+      ]
+    },
+    {
+      "id": "concept/llm-structured-output-grounding",
+      "type": "concept",
+      "slug": "llm-structured-output-grounding",
+      "title": "LLM 结构化输出容错与确定性 Grounding",
+      "description": "大模型结构化输出在生产环境的稳定性治理：strict json_schema 降级回退、截断拆分、条目级裁剪、移除脆弱后置正则裁判并建立可溯源 Grounding。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 3,
+      "degree": 6,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "LLM",
+        "结构化输出",
+        "Grounding",
+        "容错设计"
+      ]
+    },
+    {
+      "id": "concept/multimodal-video-capture",
+      "type": "concept",
+      "slug": "multimodal-video-capture",
+      "title": "多模态共享屏幕视频采集与视觉理解",
+      "description": "面向 AI 会议助手的共享屏幕采集策略：告别死板定时截图，结合帧变化检测、滚动稳定检测（scroll settle）、字幕遮罩与关键帧配图选配。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 3,
+      "degree": 5,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "多模态",
+        "视频采集",
+        "共享屏幕",
+        "RTC",
+        "Vision"
       ]
     },
     {
@@ -377,6 +402,7 @@
       "community": "高并发后端与分布式基础",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 3,
       "degree": 5,
       "updated_at": "2026-12-04",
@@ -396,6 +422,7 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 3,
       "degree": 7,
       "updated_at": "2026-11-25",
@@ -404,6 +431,86 @@
         "记忆管理",
         "长期记忆",
         "Agent"
+      ]
+    },
+    {
+      "id": "concept/python",
+      "type": "concept",
+      "slug": "python",
+      "title": "候选概念：Python",
+      "description": "由动态候选发现引擎从 2 份尚未归类的原始来源中自动聚合的主题「Python」，建议人工审阅后补充定义或合并至既有概念卡片。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "low",
+      "status": "draft",
+      "managed_by": "auto",
+      "sources_count": 2,
+      "degree": 2,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "Python",
+        "candidate-concept",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "concept/leetcode",
+      "type": "concept",
+      "slug": "leetcode",
+      "title": "候选概念：LeetCode",
+      "description": "由动态候选发现引擎从 2 份尚未归类的原始来源中自动聚合的主题「LeetCode」，建议人工审阅后补充定义或合并至既有概念卡片。",
+      "domain": "general-engineering",
+      "community": "通用工程实践",
+      "confidence": "low",
+      "status": "draft",
+      "managed_by": "auto",
+      "sources_count": 2,
+      "degree": 1,
+      "updated_at": "2026-04-01",
+      "tags": [
+        "LeetCode",
+        "candidate-concept",
+        "general-engineering"
+      ]
+    },
+    {
+      "id": "concept/openai",
+      "type": "concept",
+      "slug": "openai",
+      "title": "候选概念：OpenAI",
+      "description": "由动态候选发现引擎从 2 份尚未归类的原始来源中自动聚合的主题「OpenAI」，建议人工审阅后补充定义或合并至既有概念卡片。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "low",
+      "status": "draft",
+      "managed_by": "auto",
+      "sources_count": 2,
+      "degree": 2,
+      "updated_at": "2025-10-24",
+      "tags": [
+        "OpenAI",
+        "candidate-concept",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "concept/knowledge-publishing-and-web",
+      "type": "concept",
+      "slug": "knowledge-publishing-and-web",
+      "title": "候选概念：技术写作发布、可视化图解与个人知识站建设",
+      "description": "近 30 天跨仓库高频工程主题（11 次提交）自动晋升的候选概念卡，建议沉淀核心机制与边界后转为正式 Concept。",
+      "domain": "knowledge-architecture",
+      "community": "知识架构与 OKF / RAG",
+      "confidence": "low",
+      "status": "draft",
+      "managed_by": "auto",
+      "sources_count": 1,
+      "degree": 1,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "技术写作发布、可视化图解与个人知识站建设",
+        "candidate-concept",
+        "git-cluster"
       ]
     },
     {
@@ -416,7 +523,8 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "accepted",
-      "sources_count": 16,
+      "managed_by": "auto",
+      "sources_count": 17,
       "degree": 5,
       "updated_at": "2026-12-27",
       "tags": [
@@ -435,6 +543,7 @@
       "community": "自动化测试、Evals 与质量门禁",
       "confidence": "high",
       "status": "accepted",
+      "managed_by": "auto",
       "sources_count": 8,
       "degree": 6,
       "updated_at": "2026-12-27",
@@ -454,6 +563,7 @@
       "community": "权限模型与安全防线",
       "confidence": "high",
       "status": "accepted",
+      "managed_by": "auto",
       "sources_count": 8,
       "degree": 3,
       "updated_at": "2025-04-15",
@@ -461,25 +571,6 @@
         "ADR",
         "架构决策",
         "security-auth"
-      ]
-    },
-    {
-      "id": "decision/adr-deterministic-grounding-over-post-regex",
-      "type": "decision",
-      "slug": "adr-deterministic-grounding-over-post-regex",
-      "title": "ADR：移除后置正则语义裁判，转向确定性 Grounding 与自动化 Evals",
-      "description": "停止用不断膨胀的正则补丁猜测 LLM 语义是否正确，改为显式证据绑定、条目级裁剪与离线评测闭环。",
-      "domain": "ai-agent",
-      "community": "AI Agent 与多模态系统",
-      "confidence": "high",
-      "status": "accepted",
-      "sources_count": 6,
-      "degree": 3,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "ADR",
-        "架构决策",
-        "ai-agent"
       ]
     },
     {
@@ -492,6 +583,7 @@
       "community": "知识架构与 OKF / RAG",
       "confidence": "high",
       "status": "accepted",
+      "managed_by": "auto",
       "sources_count": 5,
       "degree": 3,
       "updated_at": "2026-12-26",
@@ -499,6 +591,26 @@
         "ADR",
         "架构决策",
         "knowledge-architecture"
+      ]
+    },
+    {
+      "id": "decision/adr-deterministic-grounding-over-post-regex",
+      "type": "decision",
+      "slug": "adr-deterministic-grounding-over-post-regex",
+      "title": "ADR：移除后置正则语义裁判，转向确定性 Grounding 与自动化 Evals",
+      "description": "停止用不断膨胀的正则补丁猜测 LLM 语义是否正确，改为显式证据绑定、条目级裁剪与离线评测闭环。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "accepted",
+      "managed_by": "auto",
+      "sources_count": 4,
+      "degree": 3,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "ADR",
+        "架构决策",
+        "ai-agent"
       ]
     },
     {
@@ -511,6 +623,7 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "accepted",
+      "managed_by": "auto",
       "sources_count": 2,
       "degree": 3,
       "updated_at": "2026-12-27",
@@ -530,6 +643,7 @@
       "community": "前端交互与浮层治理",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 10,
       "degree": 3,
       "updated_at": "2026-12-04",
@@ -549,32 +663,14 @@
       "community": "自动化测试、Evals 与质量门禁",
       "confidence": "high",
       "status": "active",
-      "sources_count": 9,
+      "managed_by": "auto",
+      "sources_count": 6,
       "degree": 4,
-      "updated_at": "2026-12-16",
+      "updated_at": "2026-12-04",
       "tags": [
         "anti-pattern",
         "critical",
         "testing-qa"
-      ]
-    },
-    {
-      "id": "pattern/websocket-resync-and-multinode-governance",
-      "type": "pattern",
-      "slug": "websocket-resync-and-multinode-governance",
-      "title": "WebSocket 多节点路由治理与 topicVersion 断线补偿模式",
-      "description": "在高并发实时推送链路中，结合单调版本游标（topicVersion）、断线补发窗口与无阻塞分发队列避免消息静默丢失。",
-      "domain": "backend-distributed",
-      "community": "高并发后端与分布式基础",
-      "confidence": "high",
-      "status": "active",
-      "sources_count": 7,
-      "degree": 2,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "engineering-pattern",
-        "high",
-        "backend-distributed"
       ]
     },
     {
@@ -587,27 +683,9 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
-      "sources_count": 4,
+      "managed_by": "auto",
+      "sources_count": 5,
       "degree": 4,
-      "updated_at": "2026-12-27",
-      "tags": [
-        "engineering-pattern",
-        "high",
-        "ai-agent"
-      ]
-    },
-    {
-      "id": "pattern/llm-structured-output-resilience",
-      "type": "pattern",
-      "slug": "llm-structured-output-resilience",
-      "title": "LLM 结构化输出容错、条目级降级与确定性 Grounding",
-      "description": "用协议降级、定向 JSON 修复、条目级优雅裁剪与可溯源 Grounding，替代脆弱的后置正则语义硬拦截。",
-      "domain": "ai-agent",
-      "community": "AI Agent 与多模态系统",
-      "confidence": "high",
-      "status": "active",
-      "sources_count": 4,
-      "degree": 3,
       "updated_at": "2026-12-27",
       "tags": [
         "engineering-pattern",
@@ -625,13 +703,34 @@
       "community": "权限模型与安全防线",
       "confidence": "high",
       "status": "active",
-      "sources_count": 4,
+      "managed_by": "auto",
+      "sources_count": 5,
       "degree": 3,
       "updated_at": "2026-12-16",
       "tags": [
         "anti-pattern",
         "critical",
         "security-auth"
+      ]
+    },
+    {
+      "id": "pattern/websocket-resync-and-multinode-governance",
+      "type": "pattern",
+      "slug": "websocket-resync-and-multinode-governance",
+      "title": "WebSocket 多节点路由治理与 topicVersion 断线补偿模式",
+      "description": "在高并发实时推送链路中，结合单调版本游标（topicVersion）、断线补发窗口与无阻塞分发队列避免消息静默丢失。",
+      "domain": "backend-distributed",
+      "community": "高并发后端与分布式基础",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 4,
+      "degree": 2,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "backend-distributed"
       ]
     },
     {
@@ -644,6 +743,7 @@
       "community": "高并发后端与分布式基础",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 4,
       "degree": 5,
       "updated_at": "2026-12-04",
@@ -663,6 +763,7 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 3,
       "degree": 4,
       "updated_at": "2026-12-27",
@@ -682,8 +783,29 @@
       "community": "AI Agent 与多模态系统",
       "confidence": "high",
       "status": "active",
+      "managed_by": "auto",
       "sources_count": 2,
       "degree": 4,
+      "updated_at": "2026-12-27",
+      "tags": [
+        "engineering-pattern",
+        "high",
+        "ai-agent"
+      ]
+    },
+    {
+      "id": "pattern/llm-structured-output-resilience",
+      "type": "pattern",
+      "slug": "llm-structured-output-resilience",
+      "title": "LLM 结构化输出容错、条目级降级与确定性 Grounding",
+      "description": "用协议降级、定向 JSON 修复、条目级优雅裁剪与可溯源 Grounding，替代脆弱的后置正则语义硬拦截。",
+      "domain": "ai-agent",
+      "community": "AI Agent 与多模态系统",
+      "confidence": "high",
+      "status": "active",
+      "managed_by": "auto",
+      "sources_count": 2,
+      "degree": 3,
       "updated_at": "2026-12-27",
       "tags": [
         "engineering-pattern",
@@ -1072,6 +1194,42 @@
       "weight": 2.5
     },
     {
+      "source": "concept/leetcode",
+      "target": "concept/rag-and-okf-wiki",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/openai",
+      "target": "concept/voice-agent",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/openai",
+      "target": "concept/pipecat-and-realtime-pipeline",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/python",
+      "target": "concept/voice-agent",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/python",
+      "target": "concept/pipecat-and-realtime-pipeline",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
+      "source": "concept/knowledge-publishing-and-web",
+      "target": "concept/rag-and-okf-wiki",
+      "relation": "relates_to",
+      "weight": 2.0
+    },
+    {
       "source": "decision/adr-okf-llm-wiki-over-pure-rag",
       "target": "pattern/zero-secret-persistence-and-observability",
       "relation": "enforces",
@@ -1124,30 +1282,6 @@
       "target": "pattern/transaction-es-consistency-and-projection",
       "relation": "enforces",
       "weight": 2.0
-    },
-    {
-      "source": "concept/llm-evaluation-and-replayer",
-      "target": "concept/multimodal-video-capture",
-      "relation": "co_occurs_with",
-      "weight": 2.0
-    },
-    {
-      "source": "concept/llm-evaluation-and-replayer",
-      "target": "concept/websocket-high-concurrency",
-      "relation": "co_occurs_with",
-      "weight": 2.0
-    },
-    {
-      "source": "concept/llm-structured-output-grounding",
-      "target": "concept/websocket-high-concurrency",
-      "relation": "co_occurs_with",
-      "weight": 2.0
-    },
-    {
-      "source": "concept/multimodal-video-capture",
-      "target": "concept/websocket-high-concurrency",
-      "relation": "co_occurs_with",
-      "weight": 2.5
     }
   ]
 }

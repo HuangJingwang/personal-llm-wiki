@@ -26,11 +26,14 @@ provenance:
     kind: "experience_entry"
   - source_id: "git-cluster:llm-structured-output-and-grounding"
     title: "高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding"
-    date: "2026-12-25"
+    date: "2026-12-27"
     kind: "git_theme_cluster"
 links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]", "[[concept/database-tx-and-consistency|数据库事务、存储引擎与跨视图一致性]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Agent 工具调用超时与 Write-Once 幂等重试模式
 
 > **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`critical` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：3 份
@@ -62,6 +65,7 @@ LLM 触发创建任务、更新记录或发送外部通知的写工具时遭遇�
 ## 一线脱敏经验佐证
 
 ### Apply/Snapshot 全配置矩阵必须覆盖正向写入、反向排除与前后端联动边界
+
 - **漏检/踩坑特征**：只跑默认全量套用，未覆盖 tree=OFF/fields=OFF/views=OFF/statuses=OFF 裁剪、绝对日期 shift、bind_existing_only、幂等键换参冲突与过期 expectedVersion 乐观锁
 - **必查防线**：在 Apifox（9100914）和桌面 E2E 中同时验证 UI 开关联动（fields=OFF 降为 8/9 且隐藏字段策略、tree=OFF 禁用属性下拉并隐藏日期处理）、R1-R5 独立业务回读（关闭项绝不落库、开启项精确落库）以及 409 幂等/乐观锁边界
 
@@ -77,4 +81,9 @@ LLM 触发创建任务、更新记录或发送外部通知的写工具时遭遇�
 |---|---|---|---|
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
 | `exp:qa-experiences:EXP-TEMP-20261203-02` | Apply/Snapshot 全配置矩阵必须覆盖正向写入、反向排除与前后端联动边界 | `experience_entry` | `2026-12-03` |
-| `git-cluster:llm-structured-output-and-grounding` | 高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding | `git_theme_cluster` | `2026-12-25` |
+| `git-cluster:llm-structured-output-and-grounding` | 高频工程主题：LLM 结构化输出容错、自愈重试与确定性 Grounding | `git_theme_cluster` | `2026-12-27` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

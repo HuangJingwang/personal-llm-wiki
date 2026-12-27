@@ -25,8 +25,11 @@ provenance:
     date: "2026-12-22"
     kind: "aster_post"
 links: ["[[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]", "[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/llm-structured-output-grounding|LLM 结构化输出容错与确定性 Grounding]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 事件驱动的多模态共享屏幕采集与防抖抽帧模式
 
 > **卡片类型**：`工程模式 (Pattern)` ｜ **风险等级**：`high` ｜ **领域**：`AI Agent 与多模态系统` ｜ **来源证据**：2 份
@@ -66,3 +69,8 @@ links: ["[[concept/multimodal-video-capture|多模态共享屏幕视频采集与
 |---|---|---|---|
 | `git-cluster:multimodal-vision-and-screen-capture` | 高频工程主题：多模态共享屏幕视觉采集、防抖与代表性配图选配 | `git_theme_cluster` | `2026-12-22` |
 | `aster:video-collector-architecture` | AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？ | `aster_post` | `2026-12-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

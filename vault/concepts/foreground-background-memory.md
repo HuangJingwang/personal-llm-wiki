@@ -27,11 +27,14 @@ provenance:
     date: "2026-11-16"
     kind: "aster_project"
 links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]", "[[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]", "[[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]", "[[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]", "[[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # 前后台分离与 Agent 长期记忆管理
 
-> **领域**：`AI Agent 与多模态系统` ｜ **信任等级**：`high` ｜ **支撑来源**：3 份 ｜ **最近活跃**：`2026-11-25`
+> **领域**：`AI Agent 与多模态系统` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：3 份 ｜ **最近活跃**：`2026-11-25`
 
 ## 核心定义与边界
 
@@ -63,13 +66,16 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]
 - [[pattern/write-once-idempotent-tool-retry|Agent 工具调用超时与 Write-Once 幂等重试模式]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]
 
 ### 相邻概念节点
+
 - [[concept/voice-agent|Voice Agent 与实时语音架构]]
 - [[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]
 - [[concept/websocket-high-concurrency|WebSocket 高并发网关与消息可靠投递]]
@@ -81,3 +87,8 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 | `aster:voice-agent-practice-03-background-memory` | Voice Agent 实践与落地（三）：前后台分离与记忆管理 | `aster_post` | `2026-11-15` |
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
 | `aster:qq-fish` | 我在 QQ 里养了一只大肥鱼 | `aster_project` | `2026-11-16` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

@@ -38,12 +38,31 @@ provenance:
     title: "Voice AI 与 Voice Agent：图解入门指南（译）"
     date: "2026-12-01"
     kind: "aster_post"
+  - source_id: "git-cluster:voice-agent-and-realtime-pipeline"
+    title: "高频工程主题：Voice Agent 实时语音链路与模型演进"
+    date: "2026-12-27"
+    kind: "git_theme_cluster"
+  - source_id: "aster:juejin-7680833071233531938"
+    title: "【Pipecat】基于Pipecat的voice agent实践"
+    date: "2026-09-03"
+    kind: "aster_post"
+  - source_id: "aster:video-collector-architecture"
+    title: "AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？"
+    date: "2026-12-22"
+    kind: "aster_post"
+  - source_id: "aster:voice-agent-practice-04-write-once"
+    title: "Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？"
+    date: "2026-11-22"
+    kind: "aster_post"
 links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]", "[[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]", "[[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]", "[[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # Pipecat、LiveKit 与实时音视频 Pipeline
 
-> **领域**：`AI Agent 与多模态系统` ｜ **信任等级**：`high` ｜ **支撑来源**：10 份 ｜ **最近活跃**：`2026-12-27`
+> **领域**：`AI Agent 与多模态系统` ｜ **状态**：`active` ｜ **信任等级**：`high` ｜ **支撑来源**：10 份 ｜ **最近活跃**：`2026-12-27`
 
 ## 核心定义与边界
 
@@ -78,18 +97,21 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 - `2026-11-23` **Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测** (`aster_post`) — 用 AI 模拟用户和语音助手多轮对话，读回业务记录验工具结果，再把失败对话固化为回归用例。结合开源实现讲解语音打断、并发压测和 Mina 的测试实践。
 - `2026-12-01` **Voice AI 与 Voice Agent：图解入门指南（译）** (`aster_post`) — 译自 Pipecat 社区的 Voice AI 图解指南，完整介绍模型选型、音频与网络、轮次检测、打断、工具调用、评测和部署，保留全部 26 张原图。
 - `2026-12-09` **读书会 Pipecat AI 串场播报埋点与排障要点** (`experience_entry`) — 核对会议模块「读书会 AI 语音串场链路」卡片的 meeting_reading_ai_transitions_total{status} 与 dispatch 耗时，必要时按 W3C traceparent 串联 Pi
-- `2026-12-18` **高频工程主题：Voice Agent 实时语音链路与模型演进** (`git_theme_cluster`) — 近 30 天高频工程主题「Voice Agent 实时语音链路与模型演进」，累计 30 次有效提交（近 7 天 0 次）。
 - `2026-12-22` **AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？** (`aster_post`) — “这行延迟涨了。”话还没说完，报表就翻过去了。Mina 怎么找回刚才那一页，又怎么分清我是在画圈，还是改了圈里的数字？
+- `2026-12-27` **高频工程主题：Voice Agent 实时语音链路与模型演进** (`git_theme_cluster`) — 近 30 天高频工程主题「Voice Agent 实时语音链路与模型演进」，累计 34 次有效提交（近 7 天 9 次）。
 
 ## 双向关联网络
 
 ### 关联工程模式与反模式
+
 - [[pattern/foreground-background-separation|前后台分离与异步记忆编排模式]]
 
 ### 关联架构决策（ADR）
+
 - [[decision/adr-foreground-background-voice-architecture|ADR：Voice Agent 采用前后台分离架构并强制写工具 Write-Once]]
 
 ### 相邻概念节点
+
 - [[concept/voice-agent|Voice Agent 与实时语音架构]]
 - [[concept/multimodal-video-capture|多模态共享屏幕视频采集与视觉理解]]
 - [[concept/foreground-background-memory|前后台分离与 Agent 长期记忆管理]]
@@ -104,7 +126,12 @@ links: ["[[concept/voice-agent|Voice Agent 与实时语音架构]]", "[[concept/
 | `aster:voice-agent-practice-01-model-integration` | Voice Agent 实践与落地（一）——模型接入 | `aster_post` | `2026-10-19` |
 | `aster:voice-agent-practice-04-testing-and-evaluation` | Voice Agent 实践与落地（五）：让 AI 当测试用户，给语音 Agent 跑评测 | `aster_post` | `2026-11-23` |
 | `aster:voice-ai-and-voice-agents-primer-zh` | Voice AI 与 Voice Agent：图解入门指南（译） | `aster_post` | `2026-12-01` |
-| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-18` |
+| `git-cluster:voice-agent-and-realtime-pipeline` | 高频工程主题：Voice Agent 实时语音链路与模型演进 | `git_theme_cluster` | `2026-12-27` |
 | `aster:juejin-7680833071233531938` | 【Pipecat】基于Pipecat的voice agent实践 | `aster_post` | `2026-09-03` |
 | `aster:video-collector-architecture` | AI 会议探索-让 Mina 看懂共享屏幕，定时截个图不就行了？ | `aster_post` | `2026-12-22` |
 | `aster:voice-agent-practice-04-write-once` | Voice Agent 实践与落地（四）：工具调用超时，怎样重试才不会重复写入？ | `aster_post` | `2026-11-22` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->

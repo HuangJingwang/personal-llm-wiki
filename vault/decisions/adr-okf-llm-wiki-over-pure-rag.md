@@ -35,8 +35,11 @@ provenance:
     date: "2026-05-30"
     kind: "aster_post"
 links: ["[[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]", "[[concept/elasticsearch-and-search|Elasticsearch 倒排索引与检索一致性]]", "[[pattern/zero-secret-persistence-and-observability|试调零明文凭证落盘与全副本可观测性防线]]"]
+managed_by: "auto"
+locked: false
 ---
 
+<!-- WIKI:AUTO:START -->
 # ADR：长期复用知识采用编译型 OKF / LLM Wiki，而非纯向量 RAG
 
 > **决策状态**：`Accepted` ｜ **领域**：`知识架构与 OKF / RAG` ｜ **依据来源**：5 份
@@ -78,3 +81,8 @@ links: ["[[concept/rag-and-okf-wiki|从 RAG 到 OKF 0.2 与编译型 LLM Wiki]]"
 | `aster:rag-to-okf-02-part-3` | 从 RAG 到 OKF 0.2：让会议助手用对知识（下） | `aster_post` | `2026-09-17` |
 | `inbox:2026-12-26-okf-compounding-reflection` | 个人知识复利笔记：从检索增强到编译型 LLM Wiki | `inbox_reflection` | `2026-12-26` |
 | `aster:juejin-7645208859775418403` | 【AI会议纪要实践】mapReduce、RAG 与结构化输出 | `aster_post` | `2026-05-30` |
+<!-- WIKI:AUTO:END -->
+
+<!-- WIKI:HUMAN:START -->
+<!-- 在此区块自由补充个人笔记、修订意见或实践批注；重新编译时引擎会自动保留此区块内容。 -->
+<!-- WIKI:HUMAN:END -->
